@@ -9,7 +9,10 @@ kimlikleridir, bu yüzden komşu mahallelerin ağları kimlik üzerinden birleş
 from __future__ import annotations
 
 import ast
+import hashlib
 import math
+import os
+import pickle
 from pathlib import Path
 from typing import Dict, List, Optional, Sequence, Tuple
 
@@ -123,3 +126,98 @@ class Router:
         while out[-1] != s:
             out.append(int(pred[out[-1]]))
         return [self.nodes[i] for i in reversed(out)], float(dist[t])
+
+
+# --------------------------------------------------------------------------------------
+# Şehir ağı: mahalle dosyalarının OSM düğüm kimliği üzerinden birleşimi
+# --------------------------------------------------------------------------------------
+
+PROCESSED_DIR = Path("data/processed")
+CACHE_FILE = Path(".cache/city_network.pkl")
+CACHE_VERSION = 3
+
+
+def _coord_key(lat: float, lon: float) -> Tuple[int, int]:
+    return round(lat * 1e7), round(lon * 1e7)
+
+
+def merge_graphs(graphs: Sequence[nx.MultiDiGraph]) -> nx.MultiDiGraph:
+    """
+    Mahalle ağlarını tek ağda birleştirir.
+
+    Dosyaların çoğu ham OSM düğümlerini, birkaçı OSMnx ile sadeleştirilmiş (ara düğümleri
+    geometriye gömülmüş) kenarları içerir. Sadeleştirilmiş kenarlar ara noktalarına açılır;
+    böylece aynı yol parçası iki dosyadan iki kez gelmez. Sonuçta her kenar düz bir parçadır.
+    """
+    city = nx.MultiDiGraph(crs="epsg:4326")
+    by_coord: Dict[Tuple[int, int], int] = {}
+    for g in graphs:
+        for n, d in g.nodes(data=True):
+            if n not in city:
+                city.add_node(n, y=d["y"], x=d["x"])
+                by_coord.setdefault(_coord_key(d["y"], d["x"]), n)
+
+    synthetic = 0
+
+    def node_at(lat: float, lon: float) -> int:
+        nonlocal synthetic
+        key = _coord_key(lat, lon)
+        if key not in by_coord:
+            synthetic -= 1
+            city.add_node(synthetic, y=lat, x=lon)
+            by_coord[key] = synthetic
+        return by_coord[key]
+
+    for g in graphs:
+        for u, v, d in g.edges(data=True):
+            attrs = {k: d[k] for k in ("name", "highway", "oneway") if d.get(k) is not None}
+            if d.get("geometry") is None:
+                chain, lengths = [u, v], [d["length"]]
+            else:
+                pts = [(y, x) for x, y in d["geometry"].coords]
+                chain = [u] + [node_at(*p) for p in pts[1:-1]] + [v]
+                lengths = [haversine_m(*pts[i], *pts[i + 1]) for i in range(len(pts) - 1)]
+            for a, b, length in zip(chain, chain[1:], lengths):
+                if a == b:
+                    continue
+                known = city.get_edge_data(a, b)
+                if known and any(abs(k["length"] - length) < 0.5 for k in known.values()):
+                    continue
+                city.add_edge(a, b, length=length, **attrs)
+    return city
+
+
+def _fingerprint(files: Sequence[Path]) -> str:
+    h = hashlib.sha256(str(CACHE_VERSION).encode())
+    for f in files:
+        h.update(f"{f.name}:{f.stat().st_size};".encode())
+    return h.hexdigest()
+
+
+def load_city_network(processed_dir: Path = PROCESSED_DIR, cache_file: Path = CACHE_FILE) -> nx.MultiDiGraph:
+    """Tüm yerel mahalle ağlarının birleşimi. İlk çağrıda kurulur (yaklaşık yarım dakika), sonra önbellekten okunur."""
+    files = sorted(Path(processed_dir).glob("*_road_graph.graphml"))
+    if not files:
+        raise RoadGraphMissing(f"{processed_dir} altında yol ağı dosyası yok")
+    fp = _fingerprint(files)
+    if cache_file.exists():
+        with open(cache_file, "rb") as f:
+            stored, city = pickle.load(f)
+        if stored == fp:
+            return city
+    city = merge_graphs([load_graphml(f) for f in files])
+    cache_file.parent.mkdir(parents=True, exist_ok=True)
+    tmp = cache_file.with_suffix(f".{os.getpid()}.tmp")
+    with open(tmp, "wb") as f:
+        pickle.dump((fp, city), f, protocol=pickle.HIGHEST_PROTOCOL)
+    os.replace(tmp, cache_file)
+    return city
+
+
+def subgraph_in_bbox(city: nx.MultiDiGraph, bounds: Tuple[float, float, float, float], margin_m: float) -> nx.MultiDiGraph:
+    """bounds = (minlon, minlat, maxlon, maxlat). Kutu, margin_m kadar genişletilir."""
+    dlat = margin_m / 111_000.0
+    dlon = dlat / math.cos(math.radians((bounds[1] + bounds[3]) / 2))
+    w, s, e, n = bounds[0] - dlon, bounds[1] - dlat, bounds[2] + dlon, bounds[3] + dlat
+    keep = [k for k, d in city.nodes(data=True) if w <= d["x"] <= e and s <= d["y"] <= n]
+    return city.subgraph(keep).copy()

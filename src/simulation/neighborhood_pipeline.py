@@ -36,14 +36,19 @@ import os
 import re
 import json
 import logging
+import math
 from typing import Dict, List, Any, Tuple, Optional
 import numpy as np
 import pandas as pd
 import networkx as nx
 from ortools.constraint_solver import routing_enums_pb2
 from ortools.constraint_solver import pywrapcp
+from shapely import prepare
+from shapely.geometry import Point
 
-from src.road_network import load_graphml
+from src.boundaries import EDGE_BUFFER_M, M_PER_DEG, load_boundaries
+from src.road_network import RoadGraphMissing, Router, load_city_network, split_names, subgraph_in_bbox
+from src.service_walk import build_walk
 from src.street_names import match_street
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
@@ -75,6 +80,7 @@ TRUCK_CAPACITY_KG_DEFAULT = 20000.0  # 18-22 ton aralığının ortası; __init_
 
 
 CONFIRMED_TIERS = ("exact", "alias")
+ROUTING_MARGIN_M = 1500.0
 
 
 class NeighborhoodPipeline:
@@ -107,7 +113,11 @@ class NeighborhoodPipeline:
         
         self.G = None
         self.G_undirected = None
+        self.area = None
+        self.boundary_source = None
+        self._routers: Dict[bool, Tuple[Any, Router]] = {}
         self.osm_street_edges: Dict[str, List[Any]] = {}
+        self.names_outside_area: set = set()
         self.streets: List[Dict[str, Any]] = []
 
         self.match_stats = {
@@ -207,7 +217,7 @@ class NeighborhoodPipeline:
         issues = []
 
         # Check 1: Graph Connectivity
-        comps = list(nx.connected_components(self.G_undirected))
+        comps = list(nx.weakly_connected_components(self.G))
         largest_comp_size = len(max(comps, key=len))
         total_nodes = len(self.G.nodes)
         connectivity_ratio = largest_comp_size / total_nodes
@@ -352,30 +362,49 @@ class NeighborhoodPipeline:
     # =========================================================================
 
     def _load_or_fetch_graph(self):
-        """Yerel GraphML dosyasını yükler. Dosya yoksa RoadGraphMissing yükselir; ağdan indirme yapılmaz."""
-        self.G = load_graphml(self.graph_path)
-        self.G_undirected = self.G.to_undirected()
+        """
+        Yol ağını yerel dosyalardan yükler; ağdan indirme yapılmaz.
+
+        Rota, mahalle kutusunun 1,5 km çevresini de içeren şehir ağında aranır; böylece mahalle
+        dosyasının kenarında kesilen yollar yüzünden sahte "ulaşılamaz" çiftler oluşmaz.
+        """
+        boundary = load_boundaries().get(self.mahalle_name)
+        if boundary is None:
+            raise RoadGraphMissing(f"{self.mahalle_name}: mahalle sınırı yok")
+        self.boundary_source = boundary["source"]
+        self.area = boundary["geom"].buffer(EDGE_BUFFER_M / M_PER_DEG)
+        prepare(self.area)
+        self.G = subgraph_in_bbox(load_city_network(), boundary["geom"].bounds, ROUTING_MARGIN_M)
+        self.G_undirected = None
+
+    def _router(self, undirected: bool = False) -> Router:
+        key = (id(self.G), self.G.number_of_nodes(), self.G.number_of_edges(), undirected)
+        if self._routers.get(undirected, (None, None))[0] != key:
+            self._routers[undirected] = (key, Router(self.G, undirected=undirected))
+        return self._routers[undirected][1]
 
     def _index_osm_edges(self):
+        """Ad -> kenar dizini. Mahalle sınırı biliniyorsa yalnızca sınır içindeki kenarlar girer."""
         self.osm_street_edges = {}
+        self.names_outside_area = set()
         for u, v, k, data in self.G.edges(keys=True, data=True):
-            name = data.get("name")
-            if not name: continue
-            names = [name] if isinstance(name, str) else name
-            for n in names:
-                n_str = str(n).strip()
-                if n_str not in self.osm_street_edges:
-                    self.osm_street_edges[n_str] = []
-                self.osm_street_edges[n_str].append((u, v, data))
+            names = split_names(data.get("name"))
+            if not names:
+                continue
+            a, b = self.G.nodes[u], self.G.nodes[v]
+            inside = self.area is None or self.area.contains(Point((a["x"] + b["x"]) / 2, (a["y"] + b["y"]) / 2))
+            for name in names:
+                if inside:
+                    self.osm_street_edges.setdefault(name, []).append((u, v, data))
+                else:
+                    self.names_outside_area.add(name)
 
     def _directed_path(self, u: int, v: int) -> Optional[Tuple[List[int], float]]:
-        try:
-            path = nx.shortest_path(self.G, u, v, weight="length")
-            dist = nx.shortest_path_length(self.G, u, v, weight="length")
+        """Tek yönlere uyan en kısa yol; yoksa None."""
+        found = self._router().path(u, v)
+        if found is not None:
             self.match_stats["directed_path_used"] += 1
-            return path, dist
-        except (nx.NetworkXNoPath, nx.NodeNotFound):
-            return None
+        return found
 
     def _resolve_path(self, u: int, v: int) -> Tuple[List[int], float, bool]:
         if u == v:
@@ -383,13 +412,11 @@ class NeighborhoodPipeline:
         directed = self._directed_path(u, v)
         if directed is not None:
             return directed[0], directed[1], False
-        try:
-            path = nx.shortest_path(self.G_undirected, u, v, weight="length")
-            dist = nx.shortest_path_length(self.G_undirected, u, v, weight="length")
+        undirected = self._router(undirected=True).path(u, v)
+        if undirected is not None:
             self.match_stats["undirected_fallback_used"] += 1
-            return path, dist, True
-        except Exception:
-            return [u, v], float("inf"), True
+            return undirected[0], undirected[1], True
+        return [u, v], float("inf"), True
 
     def _find_osm_edges_with_tier(self, csv_name: str) -> Tuple[List[Any], str]:
         """Takvim adının OSM kenarları ve eşleşme kademesi (exact, alias, fuzzy, none)."""
@@ -464,7 +491,6 @@ class NeighborhoodPipeline:
         shift_df = shift_df.sort_values("time_val", kind="mergesort").reset_index(drop=True)
 
         self.streets = []
-        assigned_edge_keys = set()
 
         for idx, row in shift_df.iterrows():
             st_name = row["cadde_sokak"]
@@ -481,38 +507,8 @@ class NeighborhoodPipeline:
 
             self.match_stats["matched_by_name"] += 1
 
-            for u, v, _ in edges:
-                assigned_edge_keys.add((u, v))
-
-            street_nodes = set()
-            for u, v, d in edges:
-                street_nodes.add(u)
-                street_nodes.add(v)
-            nodes_list = list(street_nodes)
-
-            best_pair = (nodes_list[0], nodes_list[-1])
-            if len(nodes_list) > 1:
-                coords = np.array([[self.G.nodes[n]["y"], self.G.nodes[n]["x"]] for n in nodes_list])
-                diff = coords[:, np.newaxis, :] - coords[np.newaxis, :, :]
-                dist_sq = np.sum(diff ** 2, axis=-1)
-                idx1, idx2 = np.unravel_index(np.argmax(dist_sq), dist_sq.shape)
-                best_pair = (nodes_list[idx1], nodes_list[idx2])
-
-            entry_node, exit_node = best_pair
-            forced_undirected = False
-            if entry_node == exit_node:
-                service_path, service_dist = [entry_node], 50.0
-            else:
-                fwd = self._directed_path(entry_node, exit_node)
-                if fwd is not None:
-                    service_path, service_dist = fwd
-                else:
-                    bwd = self._directed_path(exit_node, entry_node)
-                    if bwd is not None:
-                        entry_node, exit_node = exit_node, entry_node
-                        service_path, service_dist = bwd
-                    else:
-                        service_path, service_dist, forced_undirected = self._resolve_path(entry_node, exit_node)
+            walk = build_walk(self.G, self._router(), [(u, v) for u, v, _ in edges])
+            middle = self._node_latlon(walk.path[len(walk.path) // 2])
 
             start_min = row["time_val"]
             end_min = parse_end_time(start_min, row.get("bitis_saati"))
@@ -523,17 +519,20 @@ class NeighborhoodPipeline:
                 "time_window_str": f"{row['baslama_saati']} - {row['bitis_saati']}",
                 "start_min": start_min,
                 "end_min": end_min,
-                "entry_node": entry_node,
-                "exit_node": exit_node,
-                "service_path": service_path,
-                "service_dist_m": service_dist,
-                "lat": float(np.mean([self.G.nodes[n]["y"] for n in nodes_list])),
-                "lon": float(np.mean([self.G.nodes[n]["x"] for n in nodes_list])),
+                "entry_node": walk.path[0],
+                "exit_node": walk.path[-1],
+                "service_path": walk.path,
+                "service_dist_m": walk.length_m,
+                "service_connector_m": walk.connector_m,
+                "unserved_street_m": walk.unreachable_street_m,
+                "reversible": walk.reversible,
+                "lat": middle[0],
+                "lon": middle[1],
                 "demand_kg": 400.0 if any(x in st_name.upper() for x in ["BULVAR", "CADDE"]) else 220.0,
                 "is_control_target": (len(self.streets) == 0),
                 "matched_by_name": matched_by_name,
                 "match_tier": match_tier,
-                "direction_forced_undirected": forced_undirected
+                "direction_forced_undirected": False
             })
 
         self.coverage = {
@@ -543,34 +542,31 @@ class NeighborhoodPipeline:
         }
 
     def _get_path_coords(self, path_nodes: List[int]) -> List[Tuple[float, float]]:
-        coords = []
-        for i in range(len(path_nodes) - 1):
-            u, v = path_nodes[i], path_nodes[i + 1]
-            pts = None
-            fwd = self.G.get_edge_data(u, v)
-            if fwd:
-                k = min(fwd, key=lambda kk: fwd[kk].get("length", float("inf")))
-                g = fwd[k].get("geometry")
-                if g is not None:
-                    xs, ys = g.xy
-                    pts = list(zip(ys, xs))
+        """
+        Yolun çizim geometrisi. Paralel kenarlardan en kısa olan çizilir (Router da onu ölçer);
+        yalnızca (v, u) varsa geometrisi ters çevrilir. Kenarı olmayan çift çizilmez, hata verir.
+        """
+        coords: List[Tuple[float, float]] = []
+        for u, v in zip(path_nodes, path_nodes[1:]):
+            data, flip = self.G.get_edge_data(u, v), False
+            if not data:
+                data, flip = self.G.get_edge_data(v, u), True
+            if not data:
+                raise ValueError(f"{u} -> {v} arasında kenar yok; geometri uydurulmaz")
+            geometry = min(data.values(), key=lambda d: d.get("length", math.inf)).get("geometry")
+            if geometry is not None:
+                pts = [(float(y), float(x)) for x, y in geometry.coords]
+                pts = pts[::-1] if flip else pts
             else:
-                bwd = self.G.get_edge_data(v, u)
-                if bwd:
-                    k = min(bwd, key=lambda kk: bwd[kk].get("length", float("inf")))
-                    g = bwd[k].get("geometry")
-                    if g is not None:
-                        xs, ys = g.xy
-                        pts = list(zip(ys, xs))[::-1]
-            if pts is None:
-                pts = [
-                    (float(self.G.nodes[u]["y"]), float(self.G.nodes[u]["x"])),
-                    (float(self.G.nodes[v]["y"]), float(self.G.nodes[v]["x"]))
-                ]
-            coords.extend(pts)
+                pts = [self._node_latlon(u), self._node_latlon(v)]
+            coords.extend(pts[1:] if coords and coords[-1] == pts[0] else pts)
         if not coords and path_nodes:
-            coords.append((float(self.G.nodes[path_nodes[0]]["y"]), float(self.G.nodes[path_nodes[0]]["x"])))
+            coords.append(self._node_latlon(path_nodes[0]))
         return coords
+
+    def _node_latlon(self, node: int) -> Tuple[float, float]:
+        d = self.G.nodes[node]
+        return float(d["y"]), float(d["x"])
 
     def _get_transit(self, u: int, v: int) -> Tuple[float, List[Tuple[float, float]]]:
         if u == v:
