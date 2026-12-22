@@ -1,17 +1,17 @@
 ........................                                                 [100%]
-=============================== warnings summary ===============================
+============================== warnings summary ===============================
 tests/test_contract.py::test_fixture_baseline_is_window_feasible
-  <frozen importlib._bootstrap>:491: DeprecationWarning: builtin type SwigPyPacked has no __module__ attribute
+  <frozen importlib._bootstrap>:488: DeprecationWarning: builtin type SwigPyPacked has no __module__ attribute
 
 tests/test_contract.py::test_fixture_baseline_is_window_feasible
-  <frozen importlib._bootstrap>:491: DeprecationWarning: builtin type SwigPyObject has no __module__ attribute
+  <frozen importlib._bootstrap>:488: DeprecationWarning: builtin type SwigPyObject has no __module__ attribute
 
 tests/test_contract.py::test_fixture_baseline_is_window_feasible
-  <frozen importlib._bootstrap>:491: DeprecationWarning: builtin type swigvarlink has no __module__ attribute
+  <frozen importlib._bootstrap>:488: DeprecationWarning: builtin type swigvarlink has no __module__ attribute
 
 -- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
-==================================== PASSES ====================================
-=========================== short test summary info ============================
+=================================== PASSES ====================================
+=========================== short test summary info ===========================
 PASSED tests/test_contract.py::test_fixture_baseline_is_window_feasible
 PASSED tests/test_contract.py::test_optimized_respects_windows_at_least_as_well_as_baseline
 PASSED tests/test_contract.py::test_reported_sla_matches_independent_recount
@@ -36,4 +36,4 @@ PASSED tests/test_contract.py::test_path_geometry_follows_travel_direction
 PASSED tests/test_contract.py::test_parallel_edges_draw_the_edge_that_was_measured
 PASSED tests/test_contract.py::test_js_trajectory_has_no_nan_and_reports_no_gaps_for_depot_run
 PASSED tests/test_contract.py::test_js_trajectory_reports_instead_of_teleporting
-24 passed, 3 warnings in 40.88s
+24 passed, 3 warnings in 67.90s (0:01:07)

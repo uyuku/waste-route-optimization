@@ -40,9 +40,10 @@ from typing import Dict, List, Any, Tuple, Optional
 import numpy as np
 import pandas as pd
 import networkx as nx
-import osmnx as ox
 from ortools.constraint_solver import routing_enums_pb2
 from ortools.constraint_solver import pywrapcp
+
+from src.road_network import load_graphml
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
 logger = logging.getLogger("neighborhood_pipeline")
@@ -388,86 +389,9 @@ class NeighborhoodPipeline:
     # =========================================================================
 
     def _load_or_fetch_graph(self):
-        os.makedirs("data/processed", exist_ok=True)
-        if os.path.exists(self.graph_path):
-            logger.info(f"Önbellekten yol ağı yükleniyor: {self.graph_path}")
-            self.G = ox.load_graphml(self.graph_path)
-        else:
-            logger.info(f"OSM üzerinden yol ağı indiriliyor: {self.mahalle_name} Mahallesi, Çankaya")
-            clean_name = re.sub(r"\(.*?\)", "", self.mahalle_name).strip()
-            candidate_queries = []
-            if "ÖNCEBECİ" in self.mahalle_name.upper():
-                candidate_queries.append("Cebeci Mahallesi, Çankaya, Ankara")
-            candidate_queries.extend([
-                f"{self.mahalle_name} Mahallesi, Çankaya, Ankara, Turkey",
-                f"{clean_name} Mahallesi, Çankaya, Ankara, Turkey",
-                f"{clean_name}, Çankaya, Ankara, Turkey",
-                f"{clean_name}, Çankaya, Ankara",
-                f"{clean_name} Köyü, Çankaya, Ankara",
-                f"{clean_name}, Ankara, Turkey"
-            ])
-            gdf = None
-            for query in candidate_queries:
-                try:
-                    gdf = ox.geocode_to_gdf(query)
-                    break
-                except Exception:
-                    continue
-            if gdf is None:
-                raise ValueError(f"OSM geocoding başarısız: {self.mahalle_name}")
-
-            minx, miny, maxx, maxy = gdf.total_bounds
-            buf = 0.002
-            s, w, n, e = miny - buf, minx - buf, maxy + buf, maxx + buf
-
-            overpass_q = f"""[out:json][timeout:60];
-            (
-              way["highway"]["area"!~"yes"]["highway"!~"abandoned|construction|corridor|elevator|escalator|footway|path|pedestrian|pipeline|platform|proposed|raceway|steps|track"]({s},{w},{n},{e});
-            );
-            out body;
-            >;
-            out skel qt;
-            """
-            import requests
-            from osmnx.graph import _create_graph
-
-            try:
-                resp = requests.post("https://dev.overpass-api.de/api_drolbr/interpreter", data={"data": overpass_q}, timeout=45)
-                if resp.status_code == 200:
-                    data = resp.json()
-                    self.G = _create_graph([data], bidirectional=False)
-                else:
-                    poly = gdf.geometry.iloc[0].buffer(0.002)
-                    self.G = ox.graph_from_polygon(poly, network_type="drive")
-            except Exception as e:
-                logger.warning(f"Doğrudan Overpass sorgusu başarısız ({e}), standart OSMnx deneniyor...")
-                poly = gdf.geometry.iloc[0].buffer(0.002)
-                self.G = ox.graph_from_polygon(poly, network_type="drive")
-
-            ox.save_graphml(self.G, self.graph_path)
-            logger.info(f"Yol ağı kaydedildi: {self.graph_path} ({len(self.G.nodes)} düğüm, {len(self.G.edges)} kenar)")
-
+        """Yerel GraphML dosyasını yükler. Dosya yoksa RoadGraphMissing yükselir; ağdan indirme yapılmaz."""
+        self.G = load_graphml(self.graph_path)
         self.G_undirected = self.G.to_undirected()
-
-        # Depo sorgusu (depot_query) belirtilmişse ve depot_node yoksa geocode et
-        if self.depot_node is None and self.depot_query:
-            try:
-                logger.info(f"Depo sorgusu geocode ediliyor: {self.depot_query}")
-                try:
-                    depot_lat, depot_lon = ox.geocode(self.depot_query)
-                except Exception:
-                    depot_gdf = ox.geocode_to_gdf(self.depot_query)
-                    depot_pt = depot_gdf.geometry.iloc[0].centroid
-                    depot_lat, depot_lon = depot_pt.y, depot_pt.x
-                
-                g_nodes = list(self.G.nodes)
-                g_coords = np.array([[self.G.nodes[n]["y"], self.G.nodes[n]["x"]] for n in g_nodes])
-                sq_dists = (g_coords[:, 0] - depot_lat) ** 2 + (g_coords[:, 1] - depot_lon) ** 2
-                self.depot_node = g_nodes[int(np.argmin(sq_dists))]
-                logger.info(f"  -> Depo düğümü başarıyla çözüldü: Node ID {self.depot_node} ({depot_lat:.5f}, {depot_lon:.5f})")
-            except Exception as e:
-                logger.warning(f"  -> Depo sorgusu ({self.depot_query}) çözümlenemedi: {e}")
-
 
     def _index_osm_edges(self):
         self.osm_street_edges = {}
