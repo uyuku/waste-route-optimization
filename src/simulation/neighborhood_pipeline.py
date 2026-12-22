@@ -48,18 +48,23 @@ from shapely.geometry import Point
 
 from src.boundaries import EDGE_BUFFER_M, M_PER_DEG, load_boundaries
 from src.road_network import RoadGraphMissing, Router, load_city_network, split_names, subgraph_in_bbox
-from src.service_walk import build_walk
-from src.street_names import match_street
+from src.assumptions import value as assumed
+from src.schedule import InvalidWindow, clock_to_min, load_schedule, parse_window, shift_of, window_text
+from src.service_walk import ServiceWalk, build_walk
+from src.street_names import Match, fold, is_area_description, match_street, parse, split_csv_name
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
 logger = logging.getLogger("neighborhood_pipeline")
 
 SCHEDULE_CSV_PATH = "data/raw/cankaya_cop_takvimi.csv"
-AVG_SPEED_KMH = 18.0
-SERVICE_TIME_PER_KM_MIN = 12.0
-FUEL_CONSUMPTION_L_PER_100KM = 38.0
-DIESEL_COST_TL_PER_L = 44.5
-CO2_KG_PER_L_DIESEL = 2.68
+# ASSUMED: değerler ve gerekçeleri src/assumptions.py içindedir.
+AVG_SPEED_KMH = assumed("avg_speed_kmh")
+SERVICE_TIME_PER_KM_MIN = assumed("service_min_per_km")
+SERVICE_TIME_PER_VISIT_MIN = assumed("service_min_per_visit")
+UNLOAD_TIME_MIN = assumed("unload_min")
+FUEL_CONSUMPTION_L_PER_100KM = assumed("diesel_l_per_100km")
+DIESEL_COST_TL_PER_L = assumed("diesel_price_try")
+CO2_KG_PER_L_DIESEL = assumed("diesel_co2_kg_per_l")
 BIG_M_UNREACHABLE_METERS = 10_000_000  # 10,000 km penalty for unreachable/disconnected pairs
 
 
@@ -76,7 +81,7 @@ def slugify(text: str) -> str:
     return t
 
 
-TRUCK_CAPACITY_KG_DEFAULT = 20000.0  # 18-22 ton aralığının ortası; __init__'te override edilebilir
+TRUCK_CAPACITY_KG_DEFAULT = assumed("truck_capacity_kg")  # ASSUMED
 
 
 CONFIRMED_TIERS = ("exact", "alias")
@@ -118,6 +123,8 @@ class NeighborhoodPipeline:
         self._routers: Dict[bool, Tuple[Any, Router]] = {}
         self.osm_street_edges: Dict[str, List[Any]] = {}
         self.names_outside_area: set = set()
+        self._matches: Dict[str, Match] = {}
+        self._walks: Dict[str, ServiceWalk] = {}
         self.streets: List[Dict[str, Any]] = []
 
         self.match_stats = {
@@ -421,6 +428,7 @@ class NeighborhoodPipeline:
     def _find_osm_edges_with_tier(self, csv_name: str) -> Tuple[List[Any], str]:
         """Takvim adının OSM kenarları ve eşleşme kademesi (exact, alias, fuzzy, none)."""
         match = match_street(csv_name, self.osm_street_edges)
+        self._matches[csv_name] = match
         edges = [edge for name in match.osm_names for edge in self.osm_street_edges[name]]
         return edges, match.tier
 
@@ -430,95 +438,67 @@ class NeighborhoodPipeline:
         return edges if tier in CONFIRMED_TIERS else []
 
     def _load_and_match_schedule(self):
-        df = pd.read_csv(self.schedule_csv)
-        all_mahalle_df = df[df["mahalle"].str.upper() == self.mahalle_name.upper()].copy()
+        """
+        Günün satırlarını ziyaretlere çevirir. Hiçbir satır sessizce düşmez:
+        modeled_visits + len(unmodeled) == scheduled_rows.
 
-        if len(all_mahalle_df) == 0:
-            raise ValueError(f"{self.mahalle_name} için takvimde kayıt bulunamadı!")
+        Aynı sokağın birden çok zaman aralığı ayrı ziyaretlerdir. Sıra, başlangıç saati ve
+        eşitlikte CSV satır numarasıdır.
+        """
+        rows = load_schedule(self.schedule_csv)
+        rows = rows[rows["mahalle_key"] == fold(self.mahalle_name)]
+        if rows.empty:
+            raise ValueError(f"{self.mahalle_name} çizelgede yok")
+        day_rows = rows[rows["gun"].map(fold) == fold(self.day)]
+        if day_rows.empty:
+            raise ValueError(f"{self.mahalle_name} için {self.day} kaydı yok; kayıtlı günler: {sorted(rows['gun'].unique())}")
 
-        day_df = all_mahalle_df[all_mahalle_df["gun"].str.upper() == self.day.upper()]
-        if len(day_df) == 0:
-            self.day = all_mahalle_df["gun"].mode()[0]
-            logger.info(f"  -> {self.mahalle_name} için aktif takvim günü seçildi: {self.day}")
-            day_df = all_mahalle_df[all_mahalle_df["gun"].str.upper() == self.day.upper()]
-        m_df = day_df.copy()
-        scheduled_rows = len(m_df)
-        unmodeled = []
+        unmodeled: List[Dict[str, Any]] = []
 
-        def classify_shift(t):
-            h = int(str(t).split(":")[0])
-            return "Gece" if (h >= 19 or h < 5) else "Gündüz"
+        def leave_out(row, reason: str):
+            unmodeled.append({"street": row["cadde_sokak"], "window": window_text(row), "reason": reason, "csv_row": int(row["csv_row"])})
 
-        m_df["shift_class"] = m_df["baslama_saati"].apply(classify_shift)
-        if not self.shift:
-            self.shift = m_df["shift_class"].mode()[0]
-            logger.info(f"  -> Otomatik vardiya seçildi: {self.shift}")
-
-        shift_df = m_df[m_df["shift_class"] == self.shift].copy()
-        other_shift_df = m_df[m_df["shift_class"] != self.shift].copy()
-
-        for _, row in other_shift_df.iterrows():
-            unmodeled.append({
-                "street": row["cadde_sokak"],
-                "window": f"{row.get('baslama_saati', '')} - {row.get('bitis_saati', '')}",
-                "reason": "other_shift"
-            })
-
-        def parse_time(t):
-            parts = str(t).split(":")
-            start_h, start_m = int(parts[0]), int(parts[1])
-            val = start_h * 60 + start_m
-            if self.shift == "Gece" and start_h < 5:
-                val += 24 * 60
-            return val
-
-        def parse_end_time(start_val, end_str):
-            if not end_str or pd.isna(end_str) or str(end_str).strip() == "":
-                return start_val + 15
+        shifts = {}
+        for _, row in day_rows.iterrows():
             try:
-                parts = str(end_str).strip().split(":")
-                end_h, end_m = int(parts[0]), int(parts[1])
-                val = end_h * 60 + end_m
-                if self.shift == "Gece" and end_h < 5:
-                    val += 24 * 60
-                elif val < start_val:
-                    val += 24 * 60
-                return val
-            except Exception:
-                return start_val + 15
+                clock_to_min(row["bitis_saati"])
+                shifts[row["csv_row"]] = shift_of(row["baslama_saati"])
+            except InvalidWindow:
+                leave_out(row, "invalid_window")
+        counts = pd.Series(shifts).value_counts()
+        if not self.shift:
+            self.shift = min(counts.index, key=lambda k: (-counts[k], k)) if len(counts) else "Gündüz"
 
-        shift_df["time_val"] = shift_df["baslama_saati"].apply(parse_time)
-        shift_df = shift_df.sort_values("time_val", kind="mergesort").reset_index(drop=True)
+        visits = []
+        for _, row in day_rows.iterrows():
+            if row["csv_row"] not in shifts:
+                continue
+            if shifts[row["csv_row"]] != self.shift:
+                leave_out(row, "other_shift")
+                continue
+            visits.append((parse_window(row["baslama_saati"], row["bitis_saati"], self.shift), row))
+        visits.sort(key=lambda v: (v[0].start_min, v[1]["csv_row"]))
 
         self.streets = []
-
-        for idx, row in shift_df.iterrows():
-            st_name = row["cadde_sokak"]
-            edges, match_tier = self._find_osm_edges_with_tier(st_name)
-            matched_by_name = match_tier in CONFIRMED_TIERS
-
-            if not edges or not matched_by_name:
-                unmodeled.append({
-                    "street": st_name,
-                    "window": f"{row.get('baslama_saati', '')} - {row.get('bitis_saati', '')}",
-                    "reason": "not_in_road_graph"
-                })
+        for window, row in visits:
+            name = row["cadde_sokak"]
+            edges, tier = self._find_osm_edges_with_tier(name)
+            if not edges:
+                leave_out(row, self._why_unmatched(name))
                 continue
-
-            self.match_stats["matched_by_name"] += 1
-
-            walk = build_walk(self.G, self._router(), [(u, v) for u, v, _ in edges])
+            confirmed = tier in CONFIRMED_TIERS
+            self.match_stats["matched_by_name"] += confirmed
+            walk = self._service_walk(name, edges)
             middle = self._node_latlon(walk.path[len(walk.path) // 2])
-
-            start_min = row["time_val"]
-            end_min = parse_end_time(start_min, row.get("bitis_saati"))
-
+            avenue = parse(split_csv_name(name)[0]).kind in ("CADDESI", "BULVARI")
             self.streets.append({
                 "id": len(self.streets) + 1,
-                "street": st_name,
-                "time_window_str": f"{row['baslama_saati']} - {row['bitis_saati']}",
-                "start_min": start_min,
-                "end_min": end_min,
+                "street": name,
+                "csv_row": int(row["csv_row"]),
+                "time_window_str": window_text(row),
+                "start_min": window.start_min,
+                "end_min": window.end_min,
+                "window_flag": window.flag,
                 "entry_node": walk.path[0],
                 "exit_node": walk.path[-1],
                 "service_path": walk.path,
@@ -528,18 +508,35 @@ class NeighborhoodPipeline:
                 "reversible": walk.reversible,
                 "lat": middle[0],
                 "lon": middle[1],
-                "demand_kg": 400.0 if any(x in st_name.upper() for x in ["BULVAR", "CADDE"]) else 220.0,
-                "is_control_target": (len(self.streets) == 0),
-                "matched_by_name": matched_by_name,
-                "match_tier": match_tier,
-                "direction_forced_undirected": False
+                "demand_kg": assumed("demand_kg_avenue" if avenue else "demand_kg_street"),
+                "is_control_target": len(self.streets) == 0,
+                "matched_by_name": confirmed,
+                "match_tier": tier,
+                "match_rule": self._match(name).rule,
+                "osm_names": list(self._match(name).osm_names),
+                "direction_forced_undirected": False,
             })
 
-        self.coverage = {
-            "scheduled_rows": scheduled_rows,
-            "modeled_visits": len(self.streets),
-            "unmodeled": unmodeled
-        }
+        self.coverage = {"scheduled_rows": len(day_rows), "modeled_visits": len(self.streets), "unmodeled": unmodeled}
+
+    def _match(self, csv_name: str) -> Match:
+        if csv_name not in self._matches:
+            self._matches[csv_name] = match_street(csv_name, self.osm_street_edges)
+        return self._matches[csv_name]
+
+    def _why_unmatched(self, csv_name: str) -> str:
+        if self._match(csv_name).rule == "ambiguous_street_type":
+            return "ambiguous_street_type"
+        if is_area_description(csv_name):
+            return "not_a_street"
+        if match_street(csv_name, self.names_outside_area).tier in CONFIRMED_TIERS:
+            return "outside_neighborhood_boundary"
+        return "not_in_road_graph"
+
+    def _service_walk(self, csv_name: str, edges: List[Any]) -> ServiceWalk:
+        if csv_name not in self._walks:
+            self._walks[csv_name] = build_walk(self.G, self._router(), [(u, v) for u, v, _ in edges])
+        return self._walks[csv_name]
 
     def _get_path_coords(self, path_nodes: List[int]) -> List[Tuple[float, float]]:
         """
