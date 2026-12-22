@@ -7,7 +7,7 @@ import pytest
 from conftest import ROOT  # noqa: F401  (yol ayarı)
 from shapely.geometry import LineString
 
-from src.road_network import Router, haversine_m, merge_graphs, polyline_m
+from src.road_network import Router, haversine_m, load_city_network, merge_graphs, polyline_m
 from src.service_walk import build_walk, street_chains
 from src.simulation.neighborhood_pipeline import NeighborhoodPipeline
 
@@ -155,3 +155,11 @@ def test_merge_splits_simplified_edges_and_removes_duplicates():
     city = merge_graphs([raw, simple])
     assert set(city.nodes) == {0, 1, 2} and city.number_of_edges() == 4
     assert math.isclose(sum(d["length"] for *_, d in city.edges(data=True)), 2 * polyline_m(pts), rel_tol=1e-6)
+
+
+def test_trucks_never_use_cycleways_or_closed_roads():
+    from src.road_network import NOT_FOR_TRUCKS, drivable
+    assert not drivable({"highway": "cycleway"}) and not drivable({"highway": "service", "access": "no"})
+    assert drivable({"highway": "residential", "access": "no", "name": "1018. Sokak"}) and drivable({"highway": "service", "access": "private"})
+    city = load_city_network()
+    assert not {str(d.get("highway")) for _, _, d in city.edges(data=True)} & NOT_FOR_TRUCKS

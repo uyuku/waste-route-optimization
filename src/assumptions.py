@@ -69,6 +69,8 @@ def as_json() -> dict:
             {"key": "night_belongs_to_start_day", "status": ASSUMED, "label_tr": "00:00-04:59 kayıtları, aynı gün adıyla başlayan gece vardiyasının devamıdır"},
             {"key": "each_window_is_a_visit", "status": ASSUMED, "label_tr": "Aynı sokağın her zaman aralığı ayrı ve tam bir ziyarettir"},
             {"key": "first_last_fixed", "status": ASSUMED, "label_tr": "Vardiyanın ilk ve son sokağı sabittir"},
-            {"key": "garage_legs_excluded", "status": ASSUMED, "label_tr": "Garajdan ilk sokağa ve son sokaktan boşaltmaya yol dahil değildir"},
+            {"key": "private_roads_used", "status": ASSUMED, "label_tr": "Kamyon site içi özel yollara girebilir; geçiş kapalı (access=no) adsız yollar kullanılmaz"},
+            {"key": "one_truck_per_run", "status": ASSUMED, "label_tr": "Her mahalle ve vardiyaya tek kamyon çıkar"},
+            {"key": "garage_legs_excluded", "status": ASSUMED, "label_tr": "Garajdan ilk sokağa ve son sokaktan boşaltmaya giden yol hesaba katılmaz"},
         ],
     }

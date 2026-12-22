@@ -49,6 +49,19 @@ def split_names(raw) -> List[str]:
     return [p.strip() for v in values for p in str(v).split(";") if p.strip()]
 
 
+NOT_FOR_TRUCKS = {"cycleway", "busway", "bus_stop", "crossing", "rest_area", "footway", "pedestrian", "path", "steps"}
+
+
+def drivable(tags: dict) -> bool:
+    """
+    Çöp kamyonunun geçebileceği yol mu. Bisiklet yolu gibi yollar ve adsız `access=no` yollar dışarıda kalır.
+    Özel yollar (`access=private`, çoğu site içi) içeridedir: belediyenin bu yolları kullandığı varsayılır.
+    """
+    if tags.get("access") == "no" and not tags.get("name"):
+        return False
+    return tags.get("highway") not in NOT_FOR_TRUCKS
+
+
 def load_graphml(path) -> nx.MultiDiGraph:
     """OSMnx GraphML dosyasını tipli bir MultiDiGraph olarak okur."""
     path = Path(path)
@@ -59,6 +72,8 @@ def load_graphml(path) -> nx.MultiDiGraph:
     for n, d in raw.nodes(data=True):
         g.add_node(int(n), y=float(d["y"]), x=float(d["x"]))
     for u, v, d in raw.edges(data=True):
+        if not drivable(d):
+            continue
         attrs = {"length": float(d["length"]), "highway": d.get("highway"), "oneway": d.get("oneway") == "True"}
         names = split_names(d.get("name"))
         if names:
@@ -134,7 +149,7 @@ class Router:
 
 PROCESSED_DIR = Path("data/processed")
 CACHE_FILE = Path(".cache/city_network.pkl")
-CACHE_VERSION = 3
+CACHE_VERSION = 4
 
 
 def _coord_key(lat: float, lon: float) -> Tuple[int, int]:
@@ -184,6 +199,7 @@ def merge_graphs(graphs: Sequence[nx.MultiDiGraph]) -> nx.MultiDiGraph:
                 if known and any(abs(k["length"] - length) < 0.5 for k in known.values()):
                     continue
                 city.add_edge(a, b, length=length, **attrs)
+    city.remove_nodes_from(list(nx.isolates(city)))
     return city
 
 
