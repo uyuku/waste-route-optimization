@@ -44,6 +44,7 @@ from ortools.constraint_solver import routing_enums_pb2
 from ortools.constraint_solver import pywrapcp
 
 from src.road_network import load_graphml
+from src.street_names import match_street
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
 logger = logging.getLogger("neighborhood_pipeline")
@@ -70,48 +71,10 @@ def slugify(text: str) -> str:
     return t
 
 
-def normalize_turkish_text(s: str) -> str:
-    if not s:
-        return ""
-    tr_map = {'i': 'İ', 'ı': 'I', 'ç': 'Ç', 'ş': 'Ş', 'ğ': 'Ğ', 'ü': 'Ü', 'ö': 'Ö'}
-    s = ''.join(tr_map.get(c, c.upper()) for c in str(s))
-    ascii_map = {'İ': 'I', 'Ğ': 'G', 'Ü': 'U', 'Ş': 'S', 'Ö': 'O', 'Ç': 'C'}
-    return ''.join(ascii_map.get(c, c) for c in s)
-
-
-STREET_TYPE_MAP = {
-    'CD': 'CADDESI', 'CAD': 'CADDESI', 'CADDE': 'CADDESI', 'CADDESI': 'CADDESI',
-    'SK': 'SOKAGI', 'SOK': 'SOKAGI', 'SOKAK': 'SOKAGI', 'SOKAGI': 'SOKAGI',
-    'BLV': 'BULVARI', 'BULV': 'BULVARI', 'BULVAR': 'BULVARI', 'BULVARI': 'BULVARI',
-    'YOL': 'YOLU', 'YOLU': 'YOLU',
-    'CIKMAZ': 'CIKMAZI', 'CIKMAZI': 'CIKMAZI',
-}
-
-
-def parse_street_tokens(s: str) -> Tuple[Tuple[str, ...], Optional[str]]:
-    clean = re.sub(r'[^\w\s]', ' ', str(s))
-    norm = normalize_turkish_text(clean)
-    tokens = norm.split()
-    st_type = None
-    base_tokens = []
-    for t in tokens:
-        if t in STREET_TYPE_MAP and st_type is None:
-            st_type = STREET_TYPE_MAP[t]
-        else:
-            base_tokens.append(t)
-    return tuple(base_tokens), st_type
-
-
-def normalize_name(s: str) -> str:
-    if not isinstance(s, str): return ""
-    s = s.upper()
-    s = s.replace("İ", "I").replace("Ş", "S").replace("Ğ", "G").replace("Ü", "U").replace("Ö", "O").replace("Ç", "C")
-    s = re.sub(r"\(.*?\)", "", s)
-    s = re.sub(r"[^A-Z0-9]", " ", s)
-    return " ".join(s.split())
-
-
 TRUCK_CAPACITY_KG_DEFAULT = 20000.0  # 18-22 ton aralığının ortası; __init__'te override edilebilir
+
+
+CONFIRMED_TIERS = ("exact", "alias")
 
 
 class NeighborhoodPipeline:
@@ -429,30 +392,15 @@ class NeighborhoodPipeline:
             return [u, v], float("inf"), True
 
     def _find_osm_edges_with_tier(self, csv_name: str) -> Tuple[List[Any], str]:
-        raw = str(csv_name).strip()
-        cand_main = re.sub(r"\(.*?\)", "", raw).strip()
-        cand_aliases = [p.strip() for p in re.findall(r"\((.*?)\)", raw) if p.strip()]
-
-        main_tok, main_type = parse_street_tokens(cand_main)
-        if main_tok:
-            for osm_name, edges in self.osm_street_edges.items():
-                o_tok, o_type = parse_street_tokens(osm_name)
-                if o_tok == main_tok and (main_type is None or o_type is None or main_type == o_type):
-                    return edges, "exact"
-
-        for al in cand_aliases:
-            al_tok, al_type = parse_street_tokens(al)
-            if al_tok:
-                for osm_name, edges in self.osm_street_edges.items():
-                    o_tok, o_type = parse_street_tokens(osm_name)
-                    if o_tok == al_tok and (al_type is None or o_type is None or al_type == o_type):
-                        return edges, "alias"
-
-        return [], "none"
+        """Takvim adının OSM kenarları ve eşleşme kademesi (exact, alias, fuzzy, none)."""
+        match = match_street(csv_name, self.osm_street_edges)
+        edges = [edge for name in match.osm_names for edge in self.osm_street_edges[name]]
+        return edges, match.tier
 
     def _find_osm_edges(self, csv_name: str) -> List[Any]:
-        edges, _tier = self._find_osm_edges_with_tier(csv_name)
-        return edges
+        """Yalnızca güvenilir (exact, alias) eşleşmelerin kenarları; benzerlik eşleşmesi burada dönmez."""
+        edges, tier = self._find_osm_edges_with_tier(csv_name)
+        return edges if tier in CONFIRMED_TIERS else []
 
     def _load_and_match_schedule(self):
         df = pd.read_csv(self.schedule_csv)
@@ -521,7 +469,7 @@ class NeighborhoodPipeline:
         for idx, row in shift_df.iterrows():
             st_name = row["cadde_sokak"]
             edges, match_tier = self._find_osm_edges_with_tier(st_name)
-            matched_by_name = (match_tier in ("exact", "alias"))
+            matched_by_name = match_tier in CONFIRMED_TIERS
 
             if not edges or not matched_by_name:
                 unmodeled.append({
