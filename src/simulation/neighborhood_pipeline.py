@@ -48,6 +48,7 @@ from src.road_network import RoadGraphMissing, Router, haversine_m, load_city_ne
 from src.assumptions import value as assumed
 from src.schedule import InvalidWindow, clock_to_min, load_schedule, parse_window, shift_of, window_text
 from src.service_walk import ServiceWalk, build_walk
+from src.simulation.audit import audit
 from src.simulation.route_solver import DEPOT_STOP, LATENESS_PENALTY_M_PER_MIN, Plan, Visit, best_directions, solve
 from src.street_names import Match, fold, is_area_description, match_street, parse, split_csv_name
 
@@ -218,152 +219,8 @@ class NeighborhoodPipeline:
     # =========================================================================
 
     def run_step_2_verify(self, report: Dict[str, Any]) -> Dict[str, Any]:
-        """Adım 2: Çıktıları, kısıtları, harita dosyalarını ve fiziksel tutarlılığı denetle."""
-        logger.info(f"\n{"="*70}\n[ADIM 2: KONTROL] Denetim & Doğrulama: {self.mahalle_name}\n{"="*70}")
-        
-        checks = {}
-        issues = []
-
-        # Check 1: Graph Connectivity
-        comps = list(nx.weakly_connected_components(self.G))
-        largest_comp_size = len(max(comps, key=len))
-        total_nodes = len(self.G.nodes)
-        connectivity_ratio = largest_comp_size / total_nodes
-        checks["graph_connectivity"] = {
-            "total_nodes": total_nodes,
-            "total_edges": len(self.G.edges),
-            "components_count": len(comps),
-            "largest_component_nodes": largest_comp_size,
-            "passed": connectivity_ratio >= 0.85
-        }
-        if connectivity_ratio < 0.85:
-            issues.append(f"Yol ağı bağlantılılık oranı düşük: %{connectivity_ratio*100:.1f}")
-
-        # Check 2: Street Matching Coverage
-        total_matched = len(self.streets)
-        checks["street_matching"] = {
-            "matched_streets_count": total_matched,
-            "passed": total_matched >= 5
-        }
-
-        # Check 3: Boundary Constraint (Fixed Entry & Exit)
-        base_first = report["baseline"]["steps"][0]["street"]
-        base_last = report["baseline"]["steps"][-1]["street"]
-        opt_first = report["optimized"]["steps"][0]["street"]
-        opt_last = report["optimized"]["steps"][-1]["street"]
-        boundary_preserved = (base_first == opt_first) and (base_last == opt_last)
-        checks["boundary_constraints"] = {
-            "baseline_entry_street": base_first,
-            "optimized_entry_street": opt_first,
-            "baseline_exit_street": base_last,
-            "optimized_exit_street": opt_last,
-            "entry_preserved": base_first == opt_first,
-            "exit_preserved": base_last == opt_last,
-            "passed": boundary_preserved
-        }
-        if not boundary_preserved:
-            issues.append("Giriş veya çıkış sokak kısıtı korunamadı!")
-
-        # Check 3b: İsim Eşleşme Kalitesi
-        mq = report.get("match_quality", {})
-        match_rate = mq.get("match_rate_pct", 0.0)
-        checks["name_match_quality"] = {
-            "matched_by_name": mq.get("matched_by_name", 0),
-            "matched_by_fallback": mq.get("matched_by_fallback", 0),
-            "match_rate_pct": match_rate,
-            "passed": match_rate >= 90.0
-        }
-        if match_rate < 90.0:
-            issues.append(f"Sokak isim eşleşme oranı düşük: %{match_rate} (fallback ile rastgele yol ataması yapılan sokak sayısı yüksek)")
-
-        # Check 3c: Tek Yön Kısıtı Uygulaması
-        forced = mq.get("streets_with_forced_undirected_service_path", 0)
-        checks["oneway_constraint_quality"] = {
-            "streets_forced_undirected": forced,
-            "directed_path_used_count": mq.get("directed_path_used", 0),
-            "undirected_fallback_used_count": mq.get("undirected_fallback_used", 0),
-            "passed": forced == 0
-        }
-        if forced > 0:
-            issues.append(f"{forced} sokakta yönlü (tek yönlü kısıtlı) yol bulunamadı, undirected fallback kullanıldı")
-
-        # Check 3c-2: Bağlantısız / Ulaşılamayan Çiftler (Unreachable Pairs)
-        unreachable = mq.get("unreachable_pairs", 0)
-        checks["unreachable_pairs"] = {
-            "unreachable_pairs_count": unreachable,
-            "passed": unreachable == 0
-        }
-        if unreachable > 0:
-            issues.append(f"{unreachable} adet sokak/düğüm çifti arasında yol bulunamadı (unreachable pairs)")
-
-        # Check 3d: Kapasite / Depo Gerçekliği
-        opt_warnings = report["optimized"].get("capacity_warnings", [])
-        base_warnings = report["baseline"].get("capacity_warnings", [])
-        checks["capacity_reality"] = {
-            "depot_configured": self.depot_node is not None,
-            "truck_capacity_kg": self.truck_capacity_kg,
-            "capacity_is_assumed": self.capacity_is_assumed,
-            "optimized_depot_trips": report["optimized"].get("depot_trips", 0),
-            "baseline_depot_trips": report["baseline"].get("depot_trips", 0),
-            "unresolved_capacity_warnings": len(opt_warnings) + len(base_warnings),
-            "passed": (len(opt_warnings) + len(base_warnings)) == 0
-        }
-        if opt_warnings or base_warnings:
-            issues.append(
-                f"Kapasite aşıldığı halde gerçek depo/garaj konumu tanımlı değil "
-                f"({len(opt_warnings) + len(base_warnings)} noktada) - çoklu tur mesafesi HESAPLANAMADI, "
-                f"raporlanan mesafe/yakıt/CO2 muhtemelen olduğundan düşük."
-            )
-        if self.capacity_is_assumed:
-            issues.append(f"Kamyon kapasitesi gerçek filo verisiyle değil, varsayılan {self.truck_capacity_kg} kg ile hesaplandı.")
-
-        # Check 4: Feasibility & Deadhead Reduction
-        savings = report["savings"]
-        passed_savings = savings["deadhead_saved_km"] >= 0.0 and savings["distance_saved_km"] >= 0.0
-        checks["optimization_savings"] = {
-            "distance_saved_km": savings["distance_saved_km"],
-            "distance_saved_pct": savings["distance_saved_pct"],
-            "deadhead_saved_km": savings["deadhead_saved_km"],
-            "deadhead_saved_pct": savings["deadhead_saved_pct"],
-            "passed": passed_savings
-        }
-        if not passed_savings:
-            issues.append("Optimizasyon boş intikali azaltamadı!")
-
-        # Check 5: File Artifact Integrity
-        html_exists = os.path.exists(self.output_html_path) and os.path.getsize(self.output_html_path) > 5000
-        json_exists = os.path.exists(self.output_json_path) and os.path.getsize(self.output_json_path) > 500
-        checks["files_integrity"] = {
-            "html_exists": html_exists,
-            "html_size_kb": round(os.path.getsize(self.output_html_path)/1024, 1) if html_exists else 0,
-            "json_exists": json_exists,
-            "passed": html_exists and json_exists
-        }
-        if not (html_exists and json_exists):
-            issues.append("HTML veya JSON çıktı dosyası oluşturulamadı veya boş!")
-
-        overall_status = "PASS" if len(issues) == 0 else "WARNING"
-        logger.info(f"  -> Denetim Sonucu: {overall_status} (Tespit Edilen Sorun: {len(issues)})")
-        for iss in issues:
-            logger.warning(f"     * [DİKKAT] {iss}")
-
-        audit_summary = {
-            "neighborhood": self.mahalle_name,
-            "slug": self.slug,
-            "status": overall_status,
-            "issues": issues,
-            "checks": checks,
-            "metrics_snapshot": {
-                "streets_count": total_matched,
-                "baseline_total_km": report["baseline"]["total_distance_km"],
-                "optimized_total_km": report["optimized"]["total_distance_km"],
-                "distance_saved_km": savings["distance_saved_km"],
-                "distance_saved_pct": savings["distance_saved_pct"],
-                "deadhead_saved_km": savings["deadhead_saved_km"],
-                "deadhead_saved_pct": savings["deadhead_saved_pct"]
-            }
-        }
-        return audit_summary
+        """Adım 2: sonucu ham adımlardan bağımsız olarak denetler. Ayrıntı: src/simulation/audit.py."""
+        return audit(self, report)
 
     # =========================================================================
     # INTERNAL HELPERS

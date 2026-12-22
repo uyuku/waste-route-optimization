@@ -1,227 +1,246 @@
 #!/usr/bin/env python3
 """
-Çankaya Belediyesi Atık Toplama - Matematiksel, Fiziksel ve Pipeline Doğrulama Testi
-Bağımsız denetçi sözleşmesine (W8) uygun olarak:
-  (a) Hiçbir test tanım gereği (by construction) geçmez; her assertion hangi hatayı tespit ettiğini açıklar.
-  (b) Test 1 üç terimli CARP kimliğini (d_total = d_service + d_deadhead + d_extra_depot) doğrular.
-  (c) Süreklilik testi depo adımları dahil tüm adımları kapsar ve boş listeleri asla indekslemez.
-  (d) Harici ağ bağlantısı gerektirmeksizin çevrimdışı (offline) sentetik ızgara üzerinde çalışır.
-  (e) Raporlanan test sayısı fiilen çalıştırılan test sayısına eşittir.
+Simülasyonun çevrimdışı doğrulaması. Ağ bağlantısı ve belediye verisi gerekmez; sentetik ızgarada çalışır.
+
+Kurallar:
+  * Hiçbir kontrol tanım gereği geçmez. Her kontrol iki kez çalışır: gerçek sonuçta sorun bulmamalı,
+    bilerek bozulmuş kopyada ise sorunu bulmalıdır. Bozuk kopyayı yakalayamayan kontrol BAŞARISIZ sayılır.
+  * Kontroller özet alanlara değil ham adımlara bakar.
+  * Yazılan kontrol sayısı, fiilen çalışan kontrol sayısıdır.
+
+Çalıştırma: python3 review_package/09_verify_simulation.py   (çıkış kodu 0: hepsi geçti)
 """
 
-import json
-import math
+import copy
+import itertools
 import os
 import sys
-import time
-from typing import List, Tuple, Dict, Any
 
-base_dir = os.path.dirname(os.path.abspath(__file__))
-project_root = os.path.abspath(os.path.join(base_dir, ".."))
-if project_root not in sys.path:
-    sys.path.insert(0, project_root)
+ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+sys.path.insert(0, ROOT)
 
-from src.simulation.neighborhood_pipeline import NeighborhoodPipeline
-from tests.conftest import make_grid, hv
+from src.road_network import haversine_m, polyline_m                                    # noqa: E402
+from src.simulation.neighborhood_pipeline import (AVG_SPEED_KMH, UNLOAD_TIME_MIN,        # noqa: E402
+                                                  NeighborhoodPipeline)
+from tests.conftest import make_grid                                                    # noqa: E402
 
-
-def polyline_len(coords: List[Tuple[float, float]]) -> float:
-    return sum(hv(*coords[i], *coords[i + 1]) for i in range(len(coords) - 1))
+N, DEPOT = 9, 40
 
 
-def chain_pieces(steps: List[Dict[str, Any]]) -> List[List[Tuple[float, float]]]:
-    """Depo adımları dahil tüm adımlardan koordinat parçalarını güvenli şekilde toplar."""
-    pieces = []
-    for s in steps:
-        tc = s.get("transit_coords")
-        if tc and len(tc) > 0:
-            pieces.append(list(tc))
-        sc = s.get("service_coords")
-        if sc and len(sc) > 0:
-            pieces.append(list(sc))
-    return pieces
-
-
-def make_offline_fixture(depot: int = 40, cap: float = 2000.0) -> NeighborhoodPipeline:
-    """Ağ bağımlılığı olmayan, doğrulanabilir 9x9 ızgara üzerinde test hattı oluşturur."""
-    grid = make_grid(9)
-    p = NeighborhoodPipeline("TEST", depot_node=depot, truck_capacity_kg=cap)
-    p.G = grid
-    p.G_undirected = grid.to_undirected()
-    n = 9
-    rows = [0, 8, 1, 7, 2, 6, 3, 5, 4, 0, 8, 3]
-    p.streets = []
+def pipeline(rows, step=30, width=15, depot=None, capacity=25000.0):
+    p = NeighborhoodPipeline("TEST", depot_node=depot, truck_capacity_kg=capacity)
+    p.G = make_grid(N)
+    p.output_html_path = p.output_json_path = None
     for k, r in enumerate(rows):
-        a, b = r * n, r * n + 8
-        if k % 2 == 1:
-            a, b = b, a
-        path, dist = p._directed_path(a, b)
-        st = 480 + 30 * k
-        p.streets.append({
-            "id": k + 1,
-            "street": f"S{k}",
-            "time_window_str": f"{int(st//60):02d}:{int(st%60):02d} - {int((st+15)//60):02d}:{int((st+15)%60):02d}",
-            "start_min": st,
-            "end_min": st + 15,
-            "entry_node": a,
-            "exit_node": b,
-            "service_path": path,
-            "service_dist_m": dist,
-            "lat": 39.9,
-            "lon": 32.8,
-            "demand_kg": 400.0,
-            "is_control_target": (k == 0),
-            "matched_by_name": True,
-            "direction_forced_undirected": False
-        })
+        a, b = (r * N, r * N + N - 1)[:: -1 if k % 2 else 1]
+        path, meters = p._directed_path(a, b)
+        lat, lon = p._node_latlon(path[len(path) // 2])
+        start = 480 + step * k
+        p.streets.append(dict(id=k + 1, street=f"S{k}", time_window_str=f"{start}-{start + width}", start_min=start, end_min=start + width,
+                              entry_node=a, exit_node=b, service_path=path, service_dist_m=meters, lat=lat, lon=lon, demand_kg=400.0,
+                              is_control_target=k == 0, matched_by_name=True, direction_forced_undirected=False))
     return p
 
 
-def run_all_checks():
-    print("=" * 80)
-    print("   ÇANKAYA ATIK TOPLAMA CARP PROJESİ - BAĞIMSIZ VE ÇEVRİMDIŞI DOĞRULAMA")
-    print("=" * 80)
-    passed_tests = 0
-    total_tests = 6
+def visits(r):
+    return [s for s in r["steps"] if s.get("type") != "DEPOT_TRIP"]
 
-    # -------------------------------------------------------------------------
-    # TEST 1: Üç Terimli Mesafe Özdeşliği (D_total = D_svc + D_deadhead + D_extra_depot)
-    # Tespit Ettiği Hata: Depo intikalinin veya hizmet mesafesinin toplam mesafeden sapması
-    # -------------------------------------------------------------------------
-    print("\n[TEST 1] Üç Terimli Mesafe ve Korunum Özdeşliği (Three-term CARP Identity):")
-    p1 = make_offline_fixture(depot=40, cap=2000.0)
-    b1 = p1._run_baseline()
-    o1 = p1._run_fixed_endpoint_carp()
 
-    for r, tag in [(b1, "Baseline"), (o1, "Optimized")]:
-        d_calc = r["service_distance_km"] + r["deadhead_distance_km"] + r["extra_depot_distance_km"]
-        diff = abs(r["total_distance_km"] - d_calc)
-        assert diff < 0.02, f"HATA [{tag}]: Toplam mesafe üç terimin toplamına eşit değil! Fark: {diff:.4f} km"
-        print(f"  {tag} Toplam: {r['total_distance_km']:.2f} km == Svc({r['service_distance_km']:.2f}) + Dh({r['deadhead_distance_km']:.2f}) + Depo({r['extra_depot_distance_km']:.2f}) (Fark: {diff:.4f} km)")
+# --- Kontroller: sorun listesi döndürür, boş liste geçti demektir -------------------------------------
 
-    d_total_saved = b1["total_distance_km"] - o1["total_distance_km"]
-    d_parts_saved = (b1["deadhead_distance_km"] - o1["deadhead_distance_km"]) + (b1["extra_depot_distance_km"] - o1["extra_depot_distance_km"])
-    assert abs(d_total_saved - d_parts_saved) < 0.03, "HATA: Tasarruf dağılımı parça tasarruflarla uyuşmuyor!"
-    print(f"  -> TEST 1 BAŞARILI: Üç terimli mesafe özdeşliği tam korundu (d_total = d_deadhead + d_extra_depot).")
-    passed_tests += 1
+def three_terms(p, base, opt):
+    """Hizmet mesafesi girdidir; tasarruf = boş seyir tasarrufu + depo tasarrufu olmalı (adımlardan hesaplanır)."""
+    given = sum(s["service_dist_m"] for s in p.streets)
+    parts = []
+    for r in (base, opt):
+        service = sum(s["service_dist_m"] for s in visits(r))
+        depot = sum(s["transit_dist_m"] for s in r["steps"] if s.get("type") == "DEPOT_TRIP" or s.get("transit_from_depot"))
+        dead = sum(s["transit_dist_m"] for s in r["steps"]) - depot
+        if abs(service - given) > 5:
+            return [f"hizmet mesafesi girdiden {service - given:+.0f} m farklı"]
+        parts.append((dead, depot))
+    saved = 1000 * (base["total_distance_km"] - opt["total_distance_km"])
+    expected = sum(b - o for b, o in zip(*parts))
+    return [] if abs(saved - expected) < 5 else [f"yayımlanan tasarruf {saved:.0f} m, adımlardan çıkan {expected:.0f} m"]
 
-    # -------------------------------------------------------------------------
-    # TEST 2: Depo Dahil Eksiksiz Yol Sürekliliği (Zero-Teleportation across all steps)
-    # Tespit Ettiği Hata: Adım geçişlerinde veya depo intikalinde koordinat kopukluğu / ışınlanma
-    # -------------------------------------------------------------------------
-    print("\n[TEST 2] Depo Dahil Eksiksiz Yol Sürekliliği (Sıfır Işınlanma):")
-    pieces = chain_pieces(o1["steps"])
-    assert len(pieces) > 0, "HATA: Simülasyon adım koordinatları boş!"
-    for pc in pieces:
-        assert all(math.isfinite(lat) and math.isfinite(lon) for lat, lon in pc), "HATA: Koordinatlarda NaN veya sonsuz değer var!"
 
-    gaps = [hv(*pieces[i][-1], *pieces[i + 1][0]) for i in range(len(pieces) - 1)]
-    max_gap = max(gaps) if gaps else 0.0
-    print(f"  Toplam İncelenen Geometri Parçası: {len(pieces)}")
-    print(f"  En Büyük Adım Geçiş Boşluğu: {max_gap:.3f} metre (Beklenen: < 1.0 m)")
-    assert max_gap < 1.0, f"HATA: Adımlar arasında {max_gap:.2f} metre kopukluk/ışınlanma tespit edildi!"
-    drawn_km = sum(polyline_len(pc) for pc in pieces) / 1000.0
-    assert abs(drawn_km - o1["total_distance_km"]) < 0.05 * o1["total_distance_km"]
-    print("  -> TEST 2 BAŞARILI: Depo intikalleri dahil tüm adımlar 0 metre sapmayla kesintisiz bağlandı.")
-    passed_tests += 1
+def continuity(p, base, opt):
+    """Depo dahil her adımda çizim kesintisiz ve ölçülen uzunlukta mı."""
+    found = []
+    for r in (base, opt):
+        last, drawn = None, 0.0
+        for s in r["steps"]:
+            for key in ("transit_coords", "service_coords"):
+                piece = s[key]
+                if key == "transit_coords" and not piece:
+                    found.append(f"adım {s['step']}: intikal çizgisi yok")
+                if not piece:
+                    continue
+                if last is not None and haversine_m(*last, *piece[0]) > 1.0:
+                    found.append(f"adım {s['step']}: {haversine_m(*last, *piece[0]):.0f} m sıçrama")
+                drawn, last = drawn + polyline_m(piece), piece[-1]
+        if abs(drawn / 1000 - r["total_distance_km"]) > 0.02 * r["total_distance_km"]:
+            found.append(f"çizilen {drawn / 1000:.2f} km, raporlanan {r['total_distance_km']:.2f} km")
+    return found
 
-    # -------------------------------------------------------------------------
-    # TEST 3: Sabit Giriş / Çıkış ve Tekil Hizmet Kapsamı
-    # Tespit Ettiği Hata: İlk/son sokak sınır koşulunun bozulması veya bir sokağın atlanması/mükerrer hizmeti
-    # -------------------------------------------------------------------------
-    print("\n[TEST 3] Sınır Koşulları ve Hizmet Kapsamı:")
-    nb = [s["street"] for s in b1["steps"] if s.get("type") != "DEPOT_TRIP"]
-    no = [s["street"] for s in o1["steps"] if s.get("type") != "DEPOT_TRIP"]
-    assert sorted(no) == sorted(nb) == sorted(s["street"] for s in p1.streets), "HATA: Sokak kapsamı tam değil!"
-    assert no[0] == nb[0], f"HATA: Giriş sokağı korunamadı! ({no[0]} != {nb[0]})"
-    assert no[-1] == nb[-1], f"HATA: Çıkış sokağı korunamadı! ({no[-1]} != {nb[-1]})"
-    print(f"  Giriş Sokağı: {no[0]} (Korundu)")
-    print(f"  Çıkış Sokağı: {no[-1]} (Korundu)")
-    print(f"  Toplam Kapsanan Sokak: {len(no)} / {len(p1.streets)}")
-    print("  -> TEST 3 BAŞARILI: Sabit sınır koşulları ve tekil hizmet garantisi sağlandı.")
-    passed_tests += 1
 
-    # -------------------------------------------------------------------------
-    # TEST 4: Zaman Pencereleri ve SLA Uyumu (Time Window Constraints)
-    # Tespit Ettiği Hata: Kamyonun pencere açılmadan önce gelip ayrılması veya gecikmelerin yansıtılmaması
-    # -------------------------------------------------------------------------
-    print("\n[TEST 4] Zaman Penceresi Kısıtları ve SLA Takibi:")
-    by_street = {s["street"]: s for s in p1.streets}
-    early_count = 0
-    late_count = 0
-    for s in o1["steps"]:
-        if s.get("type") == "DEPOT_TRIP":
-            continue
-        st = by_street[s["street"]]
-        ah, am = map(int, s["arrival_time"].split(":"))
-        dh, dm = map(int, s["departure_time"].split(":"))
-        arr_min = ah * 60 + am
-        dep_min = dh * 60 + dm
-        if dep_min < st["start_min"]:
-            early_count += 1
-        svc_start = max(arr_min, st["start_min"])
-        if svc_start > st["end_min"]:
-            late_count += 1
+def coverage(p, base, opt):
+    """Her sokak tam bir kez; ilk ve son sokak yerinde mi."""
+    want = [s["street"] for s in p.streets]
+    found = []
+    for r in (base, opt):
+        got = [s["street"] for s in visits(r)]
+        if sorted(got) != sorted(want):
+            found.append(f"ziyaretler eksik veya mükerrer: {sorted(set(want) ^ set(got)) or 'tekrar'}")
+        if (got[0], got[-1]) != (want[0], want[-1]):
+            found.append(f"uçlar değişmiş: {got[0]} ... {got[-1]}")
+    return found
 
-    print(f"  Erken Servis Edilen Sokak: {early_count} (Beklenen: 0)")
-    print(f"  Geciken Sokak Sayısı: {late_count} (Raporlanan SLA: %{o1['sla_on_time_pct']})")
-    assert early_count == 0, f"HATA: {early_count} sokak pencere açılmadan erken terk edildi!"
-    assert o1["total_distance_km"] <= b1["total_distance_km"] + 1e-5, "HATA: Optimize rota baseline'dan uzun!"
-    print("  -> TEST 4 BAŞARILI: Zaman penceresi kısıtları çözücü tarafından tam uygulandı.")
-    passed_tests += 1
 
-    # -------------------------------------------------------------------------
-    # TEST 5: Dürüst Denetim (Audit Realism - Sahte PASS Engelleme)
-    # Tespit Ettiği Hata: Eksik depo veya bağlantısız graf durumunda denetimin sessizce PASS vermesi
-    # -------------------------------------------------------------------------
-    print("\n[TEST 5] Dürüst Denetim Motoru (Audit Realism):")
-    p_overflow = make_offline_fixture(depot=None, cap=2000.0)
-    b_ov = p_overflow._run_baseline()
-    o_ov = p_overflow._run_fixed_endpoint_carp()
-    audit_ov = p_overflow.run_step_2_verify({
-        "baseline": b_ov, "optimized": o_ov,
-        "savings": {
-            "distance_saved_km": round(b_ov["total_distance_km"] - o_ov["total_distance_km"], 2),
-            "distance_saved_pct": 0.0,
-            "deadhead_saved_km": round(b_ov["deadhead_distance_km"] - o_ov["deadhead_distance_km"], 2),
-            "deadhead_saved_pct": 0.0
-        },
-        "match_quality": {
-            "matched_by_name": 12, "matched_by_fallback": 0, "match_rate_pct": 100.0,
-            "directed_path_used": 10, "undirected_fallback_used": 0,
-            "streets_with_forced_undirected_service_path": 0, "unreachable_pairs": 0
-        }
-    })
-    assert audit_ov["status"] == "WARNING", "HATA: Kapasite aşılmasına ve depo olmamasına rağmen denetim PASS verdi!"
-    assert audit_ov["checks"]["capacity_reality"]["passed"] is False
-    print(f"  Depo Tanımsızken Denetim Durumu: {audit_ov['status']} (Tespit: {len(audit_ov['issues'])} uyarı)")
-    print("  -> TEST 5 BAŞARILI: Denetim motoru eksik operasyonel girdide sahte PASS üretmedi.")
-    passed_tests += 1
+def clock(p, base, opt):
+    """Saatler fiziksel olarak mümkün mü ve her gecikme raporlanmış mı (kronoloji baştan yürütülür)."""
+    found = []
+    by_name = {s["street"]: s for s in p.streets}
+    for r in (base, opt):
+        now = None
+        for s in r["steps"]:
+            travel = s["transit_dist_m"] / 1000 / AVG_SPEED_KMH * 60
+            if now is not None and abs(now + travel - s["arrival_min"]) > 0.05:
+                found.append(f"adım {s['step']}: varış {s['arrival_min']}, olması gereken {now + travel:.2f}")
+            if s.get("type") == "DEPOT_TRIP":
+                now = s["arrival_min"] + UNLOAD_TIME_MIN
+                continue
+            street = by_name[s["street"]]
+            if s["service_start_min"] < street["start_min"] - 0.01:
+                found.append(f"{s['street']}: pencere açılmadan başlamış")
+            late = max(0.0, s["service_start_min"] - street["end_min"])
+            if abs(late - s["sla_violation_min"]) > 0.11:
+                found.append(f"{s['street']}: {late:.1f} dk gecikme, raporlanan {s['sla_violation_min']}")
+            now = s["departure_min"]
+    return found
 
-    # -------------------------------------------------------------------------
-    # TEST 6: Çevrimdışı Harita ve JSON Rapor Dosya Bütünlüğü (>50 KB)
-    # Tespit Ettiği Hata: HTML üretim fonksiyonunun pass geçilmesi veya boş dosya üretilmesi
-    # -------------------------------------------------------------------------
-    print("\n[TEST 6] Harita ve Rapor Çıktı Bütünlüğü (Dosya Boyutu > 50 KB):")
-    os.makedirs(os.path.join(project_root, "output"), exist_ok=True)
-    html_out = os.path.join(project_root, "output", "test_offline_comparison.html")
-    json_out = os.path.join(project_root, "output", "test_offline_report.json")
-    p1.output_html_path = html_out
-    p1.output_json_path = json_out
 
-    edge_coords = p1._extract_edge_coords()
-    p1._generate_map_html(b1, o1, edge_coords)
-    assert os.path.exists(html_out), "HATA: HTML harita dosyası yazılmadı!"
-    html_kb = os.path.getsize(html_out) / 1024.0
-    print(f"  Üretilen Çevrimdışı HTML Harita Boyutu: {html_kb:.1f} KB (Beklenen: > 50 KB)")
-    assert html_kb > 50.0, f"HATA: HTML harita dosyası yetersiz boyutta: {html_kb:.1f} KB"
-    print("  -> TEST 6 BAŞARILI: Tam Leaflet/JS animasyonlu interaktif harita dosyası üretildi.")
-    passed_tests += 1
+def load(p, base, opt):
+    """Kamyon iki boşaltma arasında kapasitesini aşıyor mu."""
+    found = []
+    for r in (base, opt):
+        on_board = 0.0
+        for s in r["steps"]:
+            on_board = 0.0 if s.get("type") == "DEPOT_TRIP" else on_board + s["demand_kg"]
+            if on_board > p.truck_capacity_kg:
+                found.append(f"{s['street']}: {on_board:.0f} kg > {p.truck_capacity_kg:.0f} kg")
+    return found
 
-    print("\n" + "=" * 80)
-    print(f"   SONUÇ: {passed_tests}/{total_tests} CANLI VE ÇEVRİMDIŞI TEST %100 BAŞARIYLA GEÇTİ!")
-    print("=" * 80)
+
+def unreachable(p, base, opt):
+    """Aralarında yol olmayan sokaklar mesafesiz ve çizimsiz mi raporlanıyor."""
+    found = []
+    for r in (base, opt):
+        legs = [s for s in visits(r) if "ADA" in s["street"]]
+        found += [f"{s['street']}: uydurma mesafe {s['transit_dist_m']}" for s in legs if s["transit_dist_m"] is not None or s["transit_coords"]]
+        if r["unreachable_legs"] == 0:
+            found.append("ulaşılamayan bacak bildirilmedi")
+    return found
+
+
+def optimal(p, base, opt):
+    """Küçük örnekte sonuç, tüm sıralar denenerek bulunan en iyiyle aynı mı."""
+    n = len(p.streets)
+    best = min(p._simulate_route([0, *m, n - 1], "kaba kuvvet")["objective_m"] for m in itertools.permutations(range(1, n - 1)))
+    return [] if opt["objective_m"] <= best * 1.001 + 1 else [f"amaç {opt['objective_m']:.0f}, en iyisi {best:.0f}"]
+
+
+def audit_sees_it(p, base, opt):
+    """Adım 2 denetimi, adımlardan çıkmayan bir toplamı yakalıyor mu."""
+    report = {"baseline": base, "optimized": opt, "match_quality": {"match_rate_pct": 100.0}}
+    return p.run_step_2_verify(report)["issues"]
+
+
+# --- Bozucular: gerçek sonucun kopyasına tek bir hata sokar ----------------------------------------------
+
+def inflate_saving(p, b, o):
+    o["total_distance_km"] -= 0.5
+
+
+def drop_leg_after_depot(p, b, o):
+    next(s for s in o["steps"] if s.get("transit_from_depot"))["transit_coords"] = []
+
+
+def skip_street(p, b, o):
+    o["steps"].remove(visits(o)[3])
+
+
+def hide_lateness(p, b, o):
+    max(visits(b), key=lambda s: s["sla_violation_min"])["sla_violation_min"] = 0.0
+
+
+def remove_depot_trips(p, b, o):
+    o["steps"] = visits(o)
+
+
+def invent_distance(p, b, o):
+    next(s for s in visits(o) if "ADA" in s["street"])["transit_dist_m"] = 50000.0
+
+
+def keep_clock_order(p, b, o):
+    o.clear()
+    o.update(copy.deepcopy(b))
+
+
+def with_island():
+    p = pipeline([0, 8, 1, 7, 2])
+    for k in (0, 1):
+        p.G.add_node(900 + k, y=39.99, x=32.99 + k * 0.001)
+    p.G.add_edge(900, 901, length=85.0)
+    p.G.add_edge(901, 900, length=85.0)
+    p.streets[2].update(street="ADA", entry_node=900, exit_node=901, service_path=[900, 901], service_dist_m=85.0, lat=39.99, lon=32.99)
+    return p
+
+
+def shuffled():
+    """Pencereleri geniş, saat sırası kötü bir örnek: iyileştirme mümkün."""
+    p = pipeline([0, 6, 1, 7, 2, 5, 8], step=0, width=900)
+    for s in p.streets[1::2]:
+        s["entry_node"], s["exit_node"], s["service_path"] = s["exit_node"], s["entry_node"], s["service_path"][::-1]
+    return p
+
+
+ROWS = [0, 8, 1, 7, 2, 6, 3, 5, 4, 0, 8, 3]
+CASES = [
+    # (kontrol, örnek, bozucu)
+    ("Üç terimli mesafe kimliği", three_terms, lambda: pipeline(ROWS, depot=DEPOT, capacity=2000.0), inflate_saving),
+    ("Depo dahil çizim sürekliliği", continuity, lambda: pipeline(ROWS, depot=DEPOT, capacity=2000.0), drop_leg_after_depot),
+    ("Kapsama ve sabit uçlar", coverage, lambda: pipeline(ROWS), skip_street),
+    ("Saatler ve gecikme bildirimi", clock, lambda: pipeline(ROWS, step=6), hide_lateness),
+    ("Kapasite", load, lambda: pipeline(ROWS, depot=DEPOT, capacity=2000.0), remove_depot_trips),
+    ("Ulaşılamayan sokak", unreachable, with_island, invent_distance),
+    ("Çözüm kalitesi (kaba kuvvetle)", optimal, shuffled, keep_clock_order),
+    ("Denetimin tutarsız toplamı yakalaması", audit_sees_it, lambda: pipeline(ROWS), inflate_saving),
+]
+
+
+def main() -> int:
+    ran = failed = 0
+    for name, check, make, corrupt in CASES:
+        ran += 1
+        p = make()
+        base, opt = p._run_baseline(), p._run_fixed_endpoint_carp()
+        real = check(p, base, opt)
+        bad_base, bad_opt = copy.deepcopy(base), copy.deepcopy(opt)
+        corrupt(p, bad_base, bad_opt)
+        caught = check(p, bad_base, bad_opt)
+        ok = not real and bool(caught)
+        failed += not ok
+        print(f"[{'GEÇTİ' if ok else 'BAŞARISIZ'}] {name}")
+        print(f"    Ne arar            : {check.__doc__.strip()}")
+        print(f"    Gerçek sonuç       : {'sorun yok' if not real else '; '.join(real[:3])}")
+        print(f"    Bozulmuş kopya     : {'yakalandı: ' + caught[0] if caught else 'YAKALANMADI, kontrol işe yaramıyor'}")
+    print(f"\n{ran} kontrol çalıştı, {ran - failed} geçti, {failed} başarısız.")
+    print("Kapsam dışı: gerçek sürücü rotalarıyla karşılaştırma yapılmadı (veri yok).")
+    return 1 if failed else 0
 
 
 if __name__ == "__main__":
-    run_all_checks()
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8")
+    sys.exit(main())
