@@ -1,35 +1,13 @@
 """
-Çankaya Belediyesi Genelleştirilmiş Mahalle Bazlı Rota Optimizasyon Pipeline'ı.
-2 Adımlı Döngü: 
-  Adım 1: UYGULA (OSM Yol Ağı, Sokak Eşleme, Sabit Giriş/Çıkışlı CARP, Harita Üretimi)
-  Adım 2: KONTROL (Bağlantılılık, Kapsama, Sınır Koşulları, Fizibilite ve Dosya Doğrulama)
+Mahalle bazlı rota hattı. Yayımlanan bütün sayıların tek kaynağı budur.
 
-DÜZELTME NOTU (bu sürümde yapılan değişiklikler):
-  1. Tüm rota/mesafe hesapları artık önce YÖNLÜ grafikte (self.G) aranıyor;
-     tek yönlü sokaklar artık çift yönlüymüş gibi çözülmüyor. Yönlü yol
-     bulunamayan durumlar undirected'e düşüyor ama artık sessiz değil,
-     match_stats / match_quality / oneway_constraint_quality altında
-     sayaçlanıp raporlanıyor.
-  2. Sokak adı eşleşmesi başarısız olup rastgele bir OSM kenarının o sokak
-     yerine atandığı fallback artık işaretleniyor (matched_by_name=False)
-     ve rapora match_rate_pct olarak yansıyor.
-  3. Adım 2 denetimine bu iki gerçek kontrol eklendi: name_match_quality
-     (eşleşme oranı >= %90 değilse UYARI) ve oneway_constraint_quality
-     (undirected fallback kullanılan sokak sayısı > 0 ise UYARI).
-  4. Gerçek Kapasite / Çoklu Tur ve Depo Mantığı: _simulate_route içinde
-     sokağa gitmeden önce yük kontrolü yapılır. Kapasite aşılacaksa depo_node
-     üzerinden boşaltmaya gidilir. Depo tanımlı değilse capacity_warnings üretilir
-     ve denetim adımında uyarılır.
-  5. Baseline ve optimize aynı fiziksel kurala tabi (respect_wait=True).
-  6. Her adımda SLA gecikmesi (sla_violation_min) hesaplanır.
+Adım 1 (uygula): yol ağı, sokak eşleme, saat sırası, zaman pencereli optimize sıra, rapor.
+Adım 2 (kontrol): src/simulation/audit.py, sonucu ham adımlardan yeniden kurar.
 
-DÜZELTİLMEYEN, HALA GEÇERLİ OLAN YAPISAL SINIRLAMALAR (bunlar "hata" değil,
-kapsam dışı basitleştirmeler; ayrıca ele alınması gerekiyorsa haber verin):
-  - "Hizmet Mesafesi Korunumu" (Delta_Total == Delta_Deadhead) hâlâ cebirsel
-    bir zorunluluk (sıralama değişse de sokak sayısı/uzunlukları sabit
-    kaldığı için); bunu "doğrulanmış teorem" diye sunmak yanıltıcı olur.
-  - Test 5 (sıfır ışınlanma) tek mahallede (Çukurambar) örneklenmiş;
-    tüm 124 mahalleye genellenmiş bir kontrol değil.
+Model sınırları:
+  * Vardiya başına tek kamyon varsayılır; araç sayısı belediyeden gelmedi.
+  * Garajdan ilk sokağa ve son sokaktan garaja gidiş mesafeye dahil değildir (garaj konumu bilinmiyor).
+  * Karşılaştırma "saat sırası" iledir: çizelgenin yazdığı sıra. Sürücünün gerçekte izlediği yol değildir.
 """
 
 import os
@@ -45,14 +23,13 @@ from shapely.geometry import Point
 
 from src.boundaries import EDGE_BUFFER_M, M_PER_DEG, load_boundaries
 from src.road_network import RoadGraphMissing, Router, haversine_m, load_city_network, split_names, subgraph_in_bbox
-from src.assumptions import value as assumed
+from src.assumptions import DEPOT_LATLON, value as assumed
 from src.schedule import InvalidWindow, clock_to_min, load_schedule, parse_window, shift_of, window_text
 from src.service_walk import ServiceWalk, build_walk
 from src.simulation.audit import audit
 from src.simulation.route_solver import DEPOT_STOP, LATENESS_PENALTY_M_PER_MIN, Plan, Visit, best_directions, solve
 from src.street_names import Match, fold, is_area_description, match_street, parse, split_csv_name
 
-logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
 logger = logging.getLogger("neighborhood_pipeline")
 
 SCHEDULE_CSV_PATH = "data/raw/cankaya_cop_takvimi.csv"
@@ -64,7 +41,8 @@ UNLOAD_TIME_MIN = assumed("unload_min")
 FUEL_CONSUMPTION_L_PER_100KM = assumed("diesel_l_per_100km")
 DIESEL_COST_TL_PER_L = assumed("diesel_price_try")
 CO2_KG_PER_L_DIESEL = assumed("diesel_co2_kg_per_l")
-BIG_M_UNREACHABLE_METERS = 10_000_000  # 10,000 km penalty for unreachable/disconnected pairs
+# Aralarında yol olmayan çiftin çözücü matrisindeki bedeli (10.000 km). Yalnızca sıralama içindir, hiçbir mesafeye eklenmez.
+BIG_M_UNREACHABLE_METERS = 10_000_000
 
 
 def slugify(text: str) -> str:
@@ -87,6 +65,27 @@ CONFIRMED_TIERS = ("exact", "alias")
 ROUTING_MARGIN_M = 1500.0
 BASELINE_NAME = "Saat sırası (belediye çizelge sırası)"
 OPTIMIZED_NAME = "Optimize sıra (zaman pencereli)"
+
+
+class NothingToModel(ValueError):
+    """Çizelgede satır var ama hiçbiri yol ağına yerleştirilemedi."""
+
+
+def savings(baseline: Dict[str, Any], optimized: Dict[str, Any]) -> Dict[str, Any]:
+    """Fark = saat sırası - optimize. Negatif değer kötüleşmedir ve olduğu gibi yazılır."""
+    def pct(key):
+        return round(100.0 * (baseline[key] - optimized[key]) / baseline[key], 1) if baseline[key] > 0 else 0.0
+
+    def diff(key):
+        return round(baseline[key] - optimized[key], 2)
+
+    return {
+        "distance_saved_km": diff("total_distance_km"), "distance_saved_pct": pct("total_distance_km"),
+        "deadhead_saved_km": diff("deadhead_distance_km"), "deadhead_saved_pct": pct("deadhead_distance_km"),
+        "duration_saved_hours": diff("total_duration_hours"), "lateness_saved_min": diff("total_delay_minutes"),
+        "fuel_saved_liters": diff("fuel_consumed_l"), "co2_saved_kg": diff("co2_emission_kg"), "cost_saved_tl": diff("fuel_cost_tl"),
+        "assumed_fields": ["duration_saved_hours", "lateness_saved_min", "fuel_saved_liters", "co2_saved_kg", "cost_saved_tl"],
+    }
 
 
 class NeighborhoodPipeline:
@@ -148,71 +147,61 @@ class NeighborhoodPipeline:
     # =========================================================================
 
     def run_step_1_apply(self) -> Dict[str, Any]:
-        """Adım 1: Yol ağını yükle/çek, sokakları eşle, baseline ve CARP hesapla, harita üret."""
-        logger.info(f"\n{"="*70}\n[ADIM 1: UYGULA] Mahalle: {self.mahalle_name} ({self.day} Vardiyası)\n{"="*70}")
-        
-        # 1. Road Graph
+        """Adım 1: yol ağı, eşleme, iki sıra ve rapor. Yollar None değilse JSON ve HTML dosyaları da yazılır."""
         self._load_or_fetch_graph()
-        
-        # 2. Map OSM Edges
         self._index_osm_edges()
-        
-        # 3. Match Scheduled Streets
+        report = self.solve_day(self.day, self.shift)
+        if self.output_json_path:
+            os.makedirs(os.path.dirname(self.output_json_path) or ".", exist_ok=True)
+            with open(self.output_json_path, "w", encoding="utf-8") as f:
+                json.dump(report, f, ensure_ascii=False, allow_nan=False)
+        if self.output_html_path:
+            from src.visualization.build_unified_app import write_standalone
+            write_standalone(self, report, self.output_html_path)
+        return report
+
+    def solve_day(self, day: str, shift: Optional[str] = None) -> Dict[str, Any]:
+        """Yüklü yol ağıyla bir gün ve vardiyayı çözer. Aynı nesne başka günler için yeniden kullanılabilir."""
+        self.day, self.shift = day, shift
         self._load_and_match_schedule()
-        if len(self.streets) < 1:
-            raise ValueError(f"{self.mahalle_name} için yeterli sokak bulunamadı (Eşleşen: {len(self.streets)})")
-
-        logger.info(f"  -> Toplam {len(self.streets)} sokak nesnesi oluşturuldu.")
-
-        # 4. Baseline Simulation (Fixed Entry & Exit)
-        baseline_res = self._run_baseline()
-        logger.info(f"  -> Baseline Tamamlandı: {baseline_res['total_distance_km']} km (Boş: {baseline_res['deadhead_distance_km']} km)")
-
-        # 5. Fixed-Endpoint CARP Optimization
-        opt_res = self._run_fixed_endpoint_carp()
-        logger.info(f"  -> CARP Optimize Edildi: {opt_res['total_distance_km']} km (Boş: {opt_res['deadhead_distance_km']} km)")
-
-        # 6. Generate Map Visualization (Soft Dark Claude Camo, Zero Emojis)
-        edges_coords = self._extract_edge_coords()
-        self._generate_map_html(baseline_res, opt_res, edges_coords)
-        logger.info(f"  -> İnteraktif Harita Üretildi: {self.output_html_path}")
-
-        # 7. Save JSON Report
-        full_report = {
+        if not self.streets:
+            raise NothingToModel(f"{self.mahalle_name} {day} {self.shift}: çizelgedeki {self.coverage['scheduled_rows']} satırın hiçbiri modellenemedi")
+        if self.depot_latlon:
+            overflows = sum(s["demand_kg"] for s in self.streets) > self.truck_capacity_kg
+            self.depot_node = self._nearest_main_node(*self.depot_latlon) if overflows else None
+        baseline = self._run_baseline()
+        optimized = self._run_fixed_endpoint_carp()
+        logger.info("%s %s %s: %d ziyaret, %.1f -> %.1f km, gecikme %.0f -> %.0f dk", self.mahalle_name, day, self.shift, len(self.streets),
+                    baseline["total_distance_km"], optimized["total_distance_km"], baseline["total_delay_minutes"], optimized["total_delay_minutes"])
+        return {
             "neighborhood": self.mahalle_name,
             "slug": self.slug,
             "day": self.day,
+            "shift": self.shift,
             "street_count": len(self.streets),
-            "match_quality": {
-                "matched_by_name": self.match_stats["matched_by_name"],
-                "matched_by_fallback": self.match_stats["matched_by_fallback"],
-                "match_rate_pct": round(
-                    100.0 * self.match_stats["matched_by_name"] / max(1, len(self.streets)), 1
-                ),
-                "directed_path_used": self.match_stats["directed_path_used"],
-                "undirected_fallback_used": self.match_stats["undirected_fallback_used"],
-                "unreachable_pairs": self.match_stats["unreachable_pairs"],
-                "streets_with_forced_undirected_service_path": sum(
-                    1 for s in self.streets if s.get("direction_forced_undirected")
-                )
-            },
-            "baseline": baseline_res,
-            "optimized": opt_res,
-            "savings": {
-                "distance_saved_km": round(baseline_res["total_distance_km"] - opt_res["total_distance_km"], 2),
-                "distance_saved_pct": round((baseline_res["total_distance_km"] - opt_res["total_distance_km"]) / baseline_res["total_distance_km"] * 100.0, 1) if baseline_res["total_distance_km"] > 0 else 0.0,
-                "deadhead_saved_km": round(baseline_res["deadhead_distance_km"] - opt_res["deadhead_distance_km"], 2),
-                "deadhead_saved_pct": round((baseline_res["deadhead_distance_km"] - opt_res["deadhead_distance_km"]) / baseline_res["deadhead_distance_km"] * 100.0, 1) if baseline_res["deadhead_distance_km"] > 0 else 0.0,
-                "duration_saved_hours": round(baseline_res["total_duration_hours"] - opt_res["total_duration_hours"], 2),
-                "fuel_saved_liters": round(baseline_res["fuel_consumed_l"] - opt_res["fuel_consumed_l"], 2),
-                "co2_saved_kg": round(baseline_res["co2_emission_kg"] - opt_res["co2_emission_kg"], 2),
-                "cost_saved_tl": round(baseline_res["fuel_cost_tl"] - opt_res["fuel_cost_tl"], 2)
-            }
+            "boundary_source": self.boundary_source,
+            "coverage": self.coverage,
+            "match_quality": self._match_quality(),
+            "baseline": baseline,
+            "optimized": optimized,
+            "savings": savings(baseline, optimized),
         }
-        with open(self.output_json_path, "w", encoding="utf-8") as f:
-            json.dump(full_report, f, ensure_ascii=False, indent=2)
 
-        return full_report
+    def _match_quality(self) -> Dict[str, Any]:
+        tiers = [s["match_tier"] for s in self.streets]
+        return {
+            "matched_by_name": self.match_stats["matched_by_name"],
+            "matched_by_fallback": 0,  # rastgele kenar ataması kaldırıldı; adı bulunamayan sokak modellenmez
+            "match_rate_pct": round(100.0 * self.match_stats["matched_by_name"] / max(1, len(self.streets)), 1),
+            "tiers": {t: tiers.count(t) for t in ("exact", "alias", "fuzzy")},
+            "unconfirmed": [{"street": n, "osm_names": list(self._match(n).osm_names), "rule": self._match(n).rule}
+                            for n in dict.fromkeys(s["street"] for s in self.streets if s["match_tier"] == "fuzzy")],
+            "flagged_windows": [{"street": s["street"], "window": s["time_window_str"], "flag": s["window_flag"]} for s in self.streets if s["window_flag"]],
+            "directed_path_used": self.match_stats["directed_path_used"],
+            "undirected_fallback_used": self.match_stats["undirected_fallback_used"],
+            "unreachable_pairs": self.match_stats["unreachable_pairs"],
+            "streets_with_forced_undirected_service_path": sum(1 for s in self.streets if s.get("direction_forced_undirected")),
+        }
 
     # =========================================================================
     # ADIM 2: KONTROL (VERIFICATION & AUDITING)
@@ -240,13 +229,11 @@ class NeighborhoodPipeline:
         self.area = boundary["geom"].buffer(EDGE_BUFFER_M / M_PER_DEG)
         prepare(self.area)
         bounds = boundary["geom"].bounds
-        if self.depot_latlon:
+        if self.depot_latlon and self._may_exceed_capacity():
             lat, lon = self.depot_latlon
             bounds = (min(bounds[0], lon), min(bounds[1], lat), max(bounds[2], lon), max(bounds[3], lat))
         self.G = subgraph_in_bbox(load_city_network(), bounds, ROUTING_MARGIN_M)
         self.G_undirected = None
-        if self.depot_latlon:
-            self.depot_node = self._nearest_main_node(*self.depot_latlon)
 
     def _nearest_main_node(self, lat: float, lon: float) -> int:
         """Koordinata en yakın, ağın ana (güçlü bağlı) bileşenindeki düğüm."""
@@ -332,10 +319,9 @@ class NeighborhoodPipeline:
         Aynı sokağın birden çok zaman aralığı ayrı ziyaretlerdir. Sıra, başlangıç saati ve
         eşitlikte CSV satır numarasıdır.
         """
-        rows = load_schedule(self.schedule_csv)
-        rows = rows[rows["mahalle_key"] == fold(self.mahalle_name)]
-        if rows.empty:
-            raise ValueError(f"{self.mahalle_name} çizelgede yok")
+        self.match_stats = dict.fromkeys(self.match_stats, 0)
+        self._unreachable = set()
+        rows = self._schedule_rows()
         day_rows = rows[rows["gun"].map(fold) == fold(self.day)]
         if day_rows.empty:
             raise ValueError(f"{self.mahalle_name} için {self.day} kaydı yok; kayıtlı günler: {sorted(rows['gun'].unique())}")
@@ -405,6 +391,18 @@ class NeighborhoodPipeline:
             })
 
         self.coverage = {"scheduled_rows": len(day_rows), "modeled_visits": len(self.streets), "unmodeled": unmodeled}
+
+    def _schedule_rows(self) -> pd.DataFrame:
+        rows = load_schedule(self.schedule_csv)
+        rows = rows[rows["mahalle_key"] == fold(self.mahalle_name)]
+        if rows.empty:
+            raise ValueError(f"{self.mahalle_name} çizelgede yok")
+        return rows
+
+    def _may_exceed_capacity(self) -> bool:
+        """Herhangi bir günde, bütün satırlar eşleşse bile yük kapasiteyi aşabilir mi? Aşamazsa depo bölgesi yüklenmez."""
+        per_day = self._schedule_rows().groupby("gun").size().max()
+        return per_day * assumed("demand_kg_avenue") > self.truck_capacity_kg
 
     def _match(self, csv_name: str) -> Match:
         if csv_name not in self._matches:
@@ -661,544 +659,41 @@ class NeighborhoodPipeline:
         results[best]["kept_clock_order"] = best == 0
         return results[best]
 
-    def _extract_edge_coords(self) -> List[List[List[float]]]:
-        edges_coords = []
-        for u, v, k, data in self.G.edges(keys=True, data=True):
-            if "geometry" in data:
-                xs, ys = data["geometry"].xy
-                coords = list(zip(ys, xs))
-            else:
-                coords = [
-                    (float(self.G.nodes[u]["y"]), float(self.G.nodes[u]["x"])),
-                    (float(self.G.nodes[v]["y"]), float(self.G.nodes[v]["x"]))
-                ]
-            edges_coords.append(coords)
-        return edges_coords
-
-    def _generate_map_html(self, baseline_res: Dict[str, Any], opt_res: Dict[str, Any], edges_coords: List[Any]):
-            app_data = {
-                'neighborhood': self.mahalle_name,
-                'baseline': {
-                    'metrics': baseline_res,
-                    'full_path': baseline_res['path_coordinates'],
-                    'steps': baseline_res['steps']
-                },
-                'optimized': {
-                    'metrics': opt_res,
-                    'full_path': opt_res['path_coordinates'],
-                    'steps': opt_res['steps']
-                },
-                'osm_edges': edges_coords
-            }
-
-            dist_saved_km = round(baseline_res['total_distance_km'] - opt_res['total_distance_km'], 1)
-            dist_saved_pct = round((baseline_res['total_distance_km'] - opt_res['total_distance_km']) / baseline_res['total_distance_km'] * 100.0, 1)
-            deadhead_saved_km = round(baseline_res['deadhead_distance_km'] - opt_res['deadhead_distance_km'], 1)
-            deadhead_saved_pct = round((baseline_res['deadhead_distance_km'] - opt_res['deadhead_distance_km']) / baseline_res['deadhead_distance_km'] * 100.0, 1)
-
-            center_lat = float(np.mean([s['lat'] for s in self.streets]))
-            center_lon = float(np.mean([s['lon'] for s in self.streets]))
-            total_steps = len(self.streets)
-
-            html = f"""<!DOCTYPE html>
-    <html lang="tr">
-    <head>
-        <meta charset="UTF-8">
-        <meta name="viewport" content="width=device-width, initial-scale=1.0">
-        <title>{self.mahalle_name} Mahallesi - Rota Simülatörü</title>
-        <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
-        <style>
-            * {{ box-sizing: border-box; margin: 0; padding: 0; }}
-            :root {{
-                --bg-base: #161513; --bg-surface: #1e1d1a; --bg-card: #252420; --bg-card-alt: #2c2a25;
-                --border-subtle: rgba(255, 255, 255, 0.08); --border-medium: rgba(255, 255, 255, 0.14);
-                --text-primary: #f0eee9; --text-secondary: #a6a39b; --text-muted: #737067;
-                --camo-sage: #8ca67a; --camo-sage-bg: rgba(140, 166, 122, 0.14); --camo-sage-border: rgba(140, 166, 122, 0.35);
-                --camo-clay: #c87d69; --camo-clay-bg: rgba(200, 125, 105, 0.14); --camo-clay-border: rgba(200, 125, 105, 0.35);
-                --camo-sand: #d4a373; --camo-sand-bg: rgba(212, 163, 115, 0.16); --camo-sand-border: rgba(212, 163, 115, 0.38);
-            }}
-            html, body {{
-                width: 100%; height: 100%; overflow: hidden; background: var(--bg-base);
-                font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
-                color: var(--text-primary); -webkit-font-smoothing: antialiased;
-            }}
-            #header {{
-                position: absolute; top: 0; left: 0; right: 0; height: 58px;
-                background: var(--bg-surface); border-bottom: 1px solid var(--border-subtle);
-                display: flex; align-items: center; justify-content: space-between; padding: 0 20px; z-index: 1000;
-            }}
-            #footer {{
-                position: absolute; bottom: 0; left: 0; right: 0; height: 60px;
-                background: var(--bg-surface); border-top: 1px solid var(--border-subtle);
-                display: flex; align-items: center; justify-content: space-between; padding: 0 20px; z-index: 1000;
-            }}
-            #map {{
-                position: absolute; top: 58px; bottom: 60px; left: 0; right: 330px;
-                background: #141312; z-index: 1;
-            }}
-            .dark-osm-tiles {{
-                filter: brightness(0.68) invert(0.92) contrast(1.15) hue-rotate(185deg) saturate(0.25) sepia(0.12);
-            }}
-            #sidebar {{
-                position: absolute; top: 58px; bottom: 60px; right: 0; width: 330px;
-                background: var(--bg-surface); border-left: 1px solid var(--border-subtle);
-                display: flex; flex-direction: column; z-index: 500;
-            }}
-            #street-list {{
-                flex: 1; overflow-y: auto; padding: 10px; display: flex; flex-direction: column; gap: 6px;
-            }}
-            .hud-card {{
-                position: absolute; top: 74px; left: 16px; width: 330px;
-                background: rgba(30, 29, 26, 0.94);
-                border: 1px solid var(--border-medium); border-radius: 12px; padding: 14px;
-                backdrop-filter: blur(12px); box-shadow: 0 16px 36px rgba(0,0,0,0.45); z-index: 999;
-            }}
-            .street-item {{
-                padding: 8px 12px; border-radius: 8px; border: 1px solid var(--border-subtle); background: var(--bg-card);
-                cursor: pointer; display: flex; align-items: center; justify-content: space-between; font-size: 12px; transition: all 0.15s ease;
-            }}
-            .street-item:hover {{ border-color: var(--camo-sand); background: var(--bg-card-alt); }}
-            .street-item.active {{ border-color: var(--camo-sand); background: var(--camo-sand-bg); }}
-            .street-item.control {{ border-left: 3px solid var(--camo-sand); }}
-            .btn {{
-                border: none; border-radius: 6px; padding: 7px 12px; font-size: 12px; font-weight: 500;
-                cursor: pointer; display: inline-flex; align-items: center; gap: 6px; transition: all 0.15s ease;
-            }}
-            .btn-tab {{ background: transparent; color: var(--text-secondary); }}
-            .btn-tab.active-opt {{ background: var(--camo-sage); color: #161513; font-weight: 600; }}
-            .btn-tab.active-base {{ background: var(--camo-clay); color: #161513; font-weight: 600; }}
-            .btn-tab.active-both {{ background: #928374; color: #161513; font-weight: 600; }}
-            .btn-action {{
-                background: var(--bg-card); color: var(--text-primary); border: 1px solid var(--border-subtle);
-                width: 36px; height: 36px; justify-content: center; border-radius: 8px;
-            }}
-            .btn-action:hover {{ background: var(--bg-card-alt); border-color: var(--border-medium); }}
-            .btn-play {{
-                background: var(--camo-sage); color: #161513; width: 40px; height: 40px; border-radius: 10px;
-                justify-content: center; font-weight: 600;
-            }}
-            .btn-play.playing {{ background: var(--camo-sand); }}
-            .dot-indicator {{ width: 8px; height: 8px; border-radius: 50%; display: inline-block; }}
-            .dot-opt {{ background: var(--camo-sage); }}
-            .dot-base {{ background: var(--camo-clay); }}
-            .step-badge {{
-                display: flex; align-items: center; justify-content: center;
-                width: 22px; height: 22px; border-radius: 50%; font-size: 10px; font-weight: 600; color: #161513;
-                border: 1px solid rgba(255,255,255,0.4); box-shadow: 0 2px 5px rgba(0,0,0,0.4);
-            }}
-            .badge-base {{ background: var(--camo-clay); }}
-            .badge-opt {{ background: var(--camo-sage); }}
-            .badge-active {{ background: var(--camo-sand) !important; transform: scale(1.3); z-index: 9999 !important; border-color: #fff; font-weight: bold; }}
-            .badge-control {{ background: #a89984 !important; border-color: var(--camo-sand); }}
-            .grid-2 {{ display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin: 8px 0; }}
-            .stat-box {{ background: var(--bg-base); border: 1px solid var(--border-subtle); border-radius: 6px; padding: 6px 10px; }}
-            .stat-label {{ font-size: 10px; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.5px; }}
-            .stat-val {{ font-size: 13px; font-weight: 600; margin-top: 2px; }}
-            .truck-pin {{
-                width: 28px; height: 28px; background: var(--camo-sand); border-radius: 50%;
-                border: 2px solid #fff; box-shadow: 0 0 14px rgba(212, 163, 115, 0.85);
-                display: flex; align-items: center; justify-content: center;
-            }}
-            ::-webkit-scrollbar {{ width: 5px; }}
-            ::-webkit-scrollbar-track {{ background: var(--bg-surface); }}
-            ::-webkit-scrollbar-thumb {{ background: var(--border-medium); border-radius: 3px; }}
-        </style>
-    </head>
-    <body>
-        <header id="header">
-            <div style="display: flex; align-items: center; gap: 10px;">
-                <div style="width: 32px; height: 32px; background: var(--camo-sage-bg); border: 1px solid var(--camo-sage-border); border-radius: 8px; display: flex; align-items: center; justify-content: center; color: var(--camo-sage);">
-                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                        <rect x="1" y="3" width="15" height="13"></rect><polygon points="16 8 20 8 23 11 23 16 16 16 16 8"></polygon><circle cx="5.5" cy="18.5" r="2.5"></circle><circle cx="18.5" cy="18.5" r="2.5"></circle>
-                    </svg>
-                </div>
-                <div>
-                    <div style="font-size: 14px; font-weight: 600; letter-spacing: -0.2px;">{self.mahalle_name} Mahallesi Rota Analizi</div>
-                    <div style="font-size: 11px; color: var(--text-muted);">OSM Yol Ağı Tabanlı Hat Süpürme (CARP) • {total_steps} Sokak</div>
-                </div>
-            </div>
-            <div style="background: var(--bg-base); padding: 3px; border-radius: 8px; border: 1px solid var(--border-subtle); display: flex; gap: 3px;">
-                <button id="tab-opt" onclick="window.setMode('optimized')" class="btn btn-tab active-opt">
-                    <span class="dot-indicator dot-opt"></span> Optimize Rota ({opt_res['total_distance_km']:.1f} km)
-                </button>
-                <button id="tab-base" onclick="window.setMode('baseline')" class="btn btn-tab">
-                    <span class="dot-indicator dot-base"></span> Mevcut Takvim ({baseline_res['total_distance_km']:.1f} km)
-                </button>
-                <button id="tab-both" onclick="window.setMode('both')" class="btn btn-tab">Kıyaslama Modu</button>
-            </div>
-            <div style="display: flex; gap: 18px; font-size: 12px; text-align: right;">
-                <div>
-                    <div style="color: var(--text-muted); font-size: 10px;">Toplam Kazanç</div>
-                    <div style="color: var(--camo-sage); font-weight: 600; font-size: 13px;">-%{dist_saved_pct:.1f} ({dist_saved_km:.1f} km)</div>
-                </div>
-                <div>
-                    <div style="color: var(--text-muted); font-size: 10px;">Boş İntikal Azalması</div>
-                    <div style="color: var(--camo-sage); font-weight: 600; font-size: 13px;">-%{deadhead_saved_pct:.1f} ({deadhead_saved_km:.1f} km)</div>
-                </div>
-            </div>
-        </header>
-
-        <div id="map"></div>
-
-        <div class="hud-card">
-            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px;">
-                <span id="hud-title" style="font-size: 11px; font-weight: 600; color: var(--camo-sage); text-transform: uppercase; letter-spacing: 0.5px;">Optimize CARP Metrikleri</span>
-                <span id="hud-step-pill" style="font-size: 10px; background: var(--bg-base); color: var(--text-secondary); border: 1px solid var(--border-subtle); padding: 2px 6px; border-radius: 4px; font-family: ui-monospace, monospace;">Tüm Rota ({total_steps}/{total_steps})</span>
-            </div>
-            <div class="grid-2">
-                <div class="stat-box"><div class="stat-label">Toplam Yol</div><div id="hud-total-dist" class="stat-val" style="color: var(--text-primary);">{opt_res['total_distance_km']:.2f} km</div></div>
-                <div class="stat-box"><div class="stat-label">Süpürme (%100)</div><div id="hud-service-dist" class="stat-val" style="color: var(--camo-sage);">{opt_res['service_distance_km']:.2f} km</div></div>
-                <div class="stat-box"><div class="stat-label">Boş İntikal</div><div id="hud-deadhead-dist" class="stat-val" style="color: var(--camo-sand);">{opt_res['deadhead_distance_km']:.2f} km</div></div>
-                <div class="stat-box"><div class="stat-label">Vardiya Süresi</div><div id="hud-duration" class="stat-val" style="color: var(--text-primary);">{opt_res['total_duration_hours']:.2f} sa</div></div>
-            </div>
-            <div style="background: var(--camo-sage-bg); border: 1px solid var(--camo-sage-border); border-radius: 8px; padding: 9px; margin-top: 6px;">
-                <div style="display: flex; justify-content: space-between; font-size: 10px; color: var(--camo-sage); font-weight: 600; margin-bottom: 2px;">
-                    <span id="active-step-status">Seçili Sokak</span>
-                    <span id="active-step-time" style="background: var(--bg-base); padding: 1px 6px; border-radius: 3px; font-family: ui-monospace, monospace;">--:--</span>
-                </div>
-                <div id="active-step-name" style="font-weight: 600; font-size: 12px; color: var(--text-primary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">Tüm Rota Görüntüleniyor</div>
-                <div style="display: flex; justify-content: space-between; font-size: 10px; color: var(--text-secondary); margin-top: 4px;">
-                    <span id="active-step-len">{total_steps} Sokak Aktif</span>
-                    <span id="active-step-prev">Adım: 1/{total_steps}</span>
-                </div>
-            </div>
-            <div style="background: var(--camo-sand-bg); border: 1px solid var(--camo-sand-border); border-radius: 8px; padding: 8px 10px; margin-top: 8px; font-size: 11px;">
-                <div style="color: var(--camo-sand); font-weight: 600; font-size: 10px; text-transform: uppercase; letter-spacing: 0.5px;">Sınır Koşulu: Sabit Giriş / Çıkış</div>
-                <div id="control-target-text" style="color: var(--text-primary); margin-top: 2px;">Giriş: <b>{self.streets[0]['street']}</b> | Çıkış: <b>{self.streets[-1]['street']}</b></div>
-            </div>
-        </div>
-
-        <div id="sidebar">
-            <div style="padding: 12px 14px; border-bottom: 1px solid var(--border-subtle); display: flex; justify-content: space-between; align-items: center; background: var(--bg-base);">
-                <span style="font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.5px; color: var(--text-secondary);">Sokak Listesi ({total_steps})</span>
-                <span style="font-size: 10px; color: var(--text-muted);">{self.day} Vardiyası</span>
-            </div>
-            <div id="street-list"></div>
-        </div>
-
-        <footer id="footer">
-            <div style="display: flex; align-items: center; gap: 6px;">
-                <button onclick="window.prevStep()" class="btn btn-action" title="Önceki Adım">
-                    <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d="M6 6h2v12H6zm3.5 6l8.5 6V6z"/></svg>
-                </button>
-                <button id="btn-play" onclick="window.togglePlay()" class="btn btn-play" title="Oynat / Duraklat">
-                    <svg id="play-icon" width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>
-                </button>
-                <button onclick="window.nextStep()" class="btn btn-action" title="Sonraki Adım">
-                    <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d="M6 18l8.5-6L6 6v12zM16 6v12h2V6h-2z"/></svg>
-                </button>
-                <button onclick="window.showFullRoute()" class="btn btn-action" title="Tüm Rotayı Göster" style="width: auto; padding: 0 10px;">Tüm Rota</button>
-            </div>
-            <div style="flex: 1; max-width: 550px; margin: 0 20px; display: flex; align-items: center; gap: 12px;">
-                <span id="slider-current-step" style="font-size: 11px; font-weight: 600; color: var(--camo-sage); width: 75px; text-align: right; font-family: ui-monospace, monospace;">Tüm Rota</span>
-                <input id="step-slider" type="range" min="1" max="{total_steps}" value="{total_steps}" oninput="window.goToStep(parseInt(this.value))" style="flex: 1; height: 4px; cursor: pointer; accent-color: var(--camo-sage);" />
-                <span style="font-size: 11px; color: var(--text-muted); width: 55px; font-family: ui-monospace, monospace;">Adım {total_steps}</span>
-            </div>
-            <div style="display: flex; align-items: center; gap: 8px; font-size: 11px; color: var(--text-secondary);">
-                <span>Hız:</span>
-                <select id="speed-select" onchange="window.setSpeed(this.value)" style="background: var(--bg-card); color: var(--text-primary); border: 1px solid var(--border-subtle); border-radius: 4px; padding: 4px 8px; font-size: 11px;">
-                    <option value="1200">1x</option><option value="600" selected>2x</option><option value="250">4x</option>
-                </select>
-            </div>
-        </footer>
-
-        <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-        <script>
-            window.DATA = {json.dumps(app_data, ensure_ascii=False)};
-            window.currentMode = 'optimized';
-            window.currentStepIndex = {total_steps - 1};
-            window.isPlaying = false;
-            window.playInterval = null;
-            window.playSpeed = 600;
-
-            window.map = null;
-            window.roadLayer = null;
-            window.baselineFullLayer = null;
-            window.optFullLayer = null;
-            window.dynamicRouteLayer = null;
-            window.activeSegmentLayer = null;
-            window.markersLayer = null;
-            window.truckMarker = null;
-
-            window.initSimulator = function() {{
-                if (window.map) return;
-                window.map = L.map('map', {{ center: [{center_lat}, {center_lon}], zoom: 15, zoomControl: false }});
-                L.control.zoom({{ position: 'bottomright' }}).addTo(window.map);
-
-                L.tileLayer('https://tile.openstreetmap.org/{{z}}/{{x}}/{{y}}.png', {{
-                    attribution: '&copy; OpenStreetMap contributors', maxZoom: 19, className: 'dark-osm-tiles'
-                }}).addTo(window.map);
-
-                window.roadLayer = L.featureGroup().addTo(window.map);
-                window.baselineFullLayer = L.featureGroup().addTo(window.map);
-                window.optFullLayer = L.featureGroup().addTo(window.map);
-                window.dynamicRouteLayer = L.featureGroup().addTo(window.map);
-                window.activeSegmentLayer = L.featureGroup().addTo(window.map);
-                window.markersLayer = L.featureGroup().addTo(window.map);
-
-                if (window.DATA && window.DATA.osm_edges) {{
-                    window.DATA.osm_edges.forEach(function(coords) {{
-                        L.polyline(coords, {{ color: '#68645c', weight: 2, opacity: 0.38 }}).addTo(window.roadLayer);
-                    }});
-                }}
-
-                var truckHtml = '<div class="truck-pin"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#161513" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><rect x="1" y="3" width="15" height="13"></rect><polygon points="16 8 20 8 23 11 23 16 16 16 16 8"></polygon><circle cx="5.5" cy="18.5" r="2.5"></circle><circle cx="18.5" cy="18.5" r="2.5"></circle></svg></div>';
-                var truckIcon = L.divIcon({{ className: '', html: truckHtml, iconSize: [28, 28], iconAnchor: [14, 14] }});
-                var firstStep = window.DATA.optimized.steps[0];
-                window.truckMarker = L.marker([firstStep.lat, firstStep.lon], {{ icon: truckIcon, zIndexOffset: 10000 }}).addTo(window.map);
-
-                setTimeout(function() {{
-                    window.map.invalidateSize();
-                    if (window.roadLayer && window.roadLayer.getLayers().length > 0) {{
-                        window.map.fitBounds(window.roadLayer.getBounds(), {{ padding: [35, 35] }});
-                    }}
-                }}, 200);
-                window.addEventListener('resize', function() {{ window.map.invalidateSize(); }});
-                window.setMode('optimized');
-            }};
-
-            window.setMode = function(mode) {{
-                window.currentMode = mode;
-                var tabOpt = document.getElementById('tab-opt');
-                var tabBase = document.getElementById('tab-base');
-                var tabBoth = document.getElementById('tab-both');
-                if (tabOpt) tabOpt.className = mode === 'optimized' ? 'btn btn-tab active-opt' : 'btn btn-tab';
-                if (tabBase) tabBase.className = mode === 'baseline' ? 'btn btn-tab active-base' : 'btn btn-tab';
-                if (tabBoth) tabBoth.className = mode === 'both' ? 'btn btn-tab active-both' : 'btn btn-tab';
-
-                var targetMode = mode === 'both' ? 'optimized' : mode;
-                var m = window.DATA[targetMode].metrics;
-                var isOpt = mode === 'optimized';
-
-                var hudTitle = document.getElementById('hud-title');
-                if (hudTitle) {{
-                    hudTitle.innerHTML = mode === 'both' ? 'Mevcut vs Optimize Kıyaslama' : (isOpt ? 'Optimize CARP Metrikleri' : 'Mevcut Takvim Metrikleri');
-                    hudTitle.style.color = mode === 'both' ? '#a89984' : (isOpt ? 'var(--camo-sage)' : 'var(--camo-clay)');
-                }}
-                var elTot = document.getElementById('hud-total-dist');
-                if (elTot) elTot.innerText = m.total_distance_km.toFixed(2) + ' km';
-                var elSrv = document.getElementById('hud-service-dist');
-                if (elSrv) elSrv.innerText = m.service_distance_km.toFixed(2) + ' km';
-                var elDead = document.getElementById('hud-deadhead-dist');
-                if (elDead) elDead.innerText = m.deadhead_distance_km.toFixed(2) + ' km';
-                var elDur = document.getElementById('hud-duration');
-                if (elDur) elDur.innerText = m.total_duration_hours.toFixed(2) + ' sa';
-
-                window.buildStreetList();
-                window.showFullRoute();
-            }};
-
-            window.buildStreetList = function() {{
-                var targetMode = window.currentMode === 'both' ? 'optimized' : window.currentMode;
-                var steps = window.DATA[targetMode].steps;
-                var container = document.getElementById('street-list');
-                if (!container) return;
-                container.innerHTML = '';
-
-                steps.forEach(function(step, idx) {{
-                    var isCtrl = step.is_control_target;
-                    var el = document.createElement('div');
-                    el.id = 'street-item-' + idx;
-                    el.className = 'street-item ' + (isCtrl ? 'control' : '');
-                    el.onclick = function() {{ window.goToStep(idx + 1); }};
-                    var badgeBg = isCtrl ? 'var(--camo-sand)' : (targetMode === 'optimized' ? 'var(--camo-sage)' : 'var(--camo-clay)');
-                    el.innerHTML = '<div style="display:flex;align-items:center;gap:8px;overflow:hidden;">' +
-                        '<span style="background:' + badgeBg + ';color:#161513;width:20px;height:20px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:700;flex-shrink:0;">' + step.step + '</span>' +
-                        '<div style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">' +
-                        '<div style="font-weight:600;color:var(--text-primary);">' + step.street + '</div>' +
-                        '<div style="font-size:10px;color:var(--text-secondary);">' + step.service_dist_m + ' m • ' + step.arrival_time + '</div>' +
-                        '</div></div>' +
-                        (isCtrl ? '<span style="font-size:10px;background:var(--camo-sand-bg);color:var(--camo-sand);padding:1px 4px;border-radius:3px;font-weight:600;">GİRİŞ</span>' : '');
-                    container.appendChild(el);
-                }});
-            }};
-
-            window.showFullRoute = function() {{
-                window.pause();
-                window.currentStepIndex = {total_steps - 1};
-                window.renderStep({total_steps - 1}, true);
-                if (window.map && window.roadLayer && window.roadLayer.getLayers().length > 0) {{
-                    window.map.fitBounds(window.roadLayer.getBounds(), {{ padding: [35, 35], animate: true }});
-                }}
-            }};
-
-            window.renderStep = function(stepIdx, isFull) {{
-                window.currentStepIndex = stepIdx;
-                var targetMode = window.currentMode === 'both' ? 'optimized' : window.currentMode;
-                var steps = window.DATA[targetMode].steps;
-                var currentStep = steps[stepIdx];
-                if (!currentStep) return;
-
-                var slider = document.getElementById('step-slider');
-                if (slider) slider.value = stepIdx + 1;
-                var stepLabel = document.getElementById('slider-current-step');
-                if (stepLabel) stepLabel.innerText = isFull ? 'Tüm Rota' : 'Adım ' + (stepIdx + 1);
-                var pill = document.getElementById('hud-step-pill');
-                if (pill) pill.innerText = isFull ? 'Tüm Rota ({total_steps}/{total_steps})' : 'Adım ' + (stepIdx + 1) + '/{total_steps}';
-
-                var activeName = document.getElementById('active-step-name');
-                if (activeName) activeName.innerText = isFull ? 'Tüm {total_steps} Sokak Gösteriliyor' : currentStep.street;
-                var activeTime = document.getElementById('active-step-time');
-                if (activeTime) activeTime.innerText = currentStep.arrival_time;
-                var activeLen = document.getElementById('active-step-len');
-                if (activeLen) activeLen.innerText = 'Süpürme: ' + currentStep.service_dist_m + ' m';
-                var activePrev = document.getElementById('active-step-prev');
-                if (activePrev) activePrev.innerText = 'İntikal: ' + currentStep.transit_dist_m + ' m';
-
-                steps.forEach(function(_, i) {{
-                    var el = document.getElementById('street-item-' + i);
-                    if (el) {{
-                        if (i === stepIdx) {{
-                            el.classList.add('active');
-                            var container = document.getElementById('street-list');
-                            if (container && !isFull) container.scrollTop = el.offsetTop - container.offsetTop - 40;
-                        }} else {{
-                            el.classList.remove('active');
-                        }}
-                    }}
-                }});
-
-                if (window.dynamicRouteLayer) window.dynamicRouteLayer.clearLayers();
-                if (window.activeSegmentLayer) window.activeSegmentLayer.clearLayers();
-                if (window.markersLayer) window.markersLayer.clearLayers();
-                if (window.baselineFullLayer) window.baselineFullLayer.clearLayers();
-                if (window.optFullLayer) window.optFullLayer.clearLayers();
-
-                if (window.currentMode === 'both') {{
-                    if (window.baselineFullLayer) L.polyline(window.DATA.baseline.full_path, {{ color: '#c87d69', weight: 3.5, dashArray: '5, 7', opacity: 0.75 }}).addTo(window.baselineFullLayer);
-                    if (window.optFullLayer) L.polyline(window.DATA.optimized.full_path, {{ color: '#8ca67a', weight: 5, opacity: 0.9 }}).addTo(window.optFullLayer);
-                }}
-
-                var isOpt = targetMode === 'optimized';
-                var mainColor = isOpt ? '#8ca67a' : '#c87d69';
-                var transitColor = isOpt ? '#657756' : '#9c5b4b';
-
-                for (var i = 0; i <= stepIdx; i++) {{
-                    var s = steps[i];
-                    if (window.currentMode !== 'both' && window.dynamicRouteLayer) {{
-                        if (s.transit_coords && s.transit_coords.length > 1) {{
-                            L.polyline(s.transit_coords, {{ color: transitColor, weight: 2.5, dashArray: '4, 6', opacity: 0.65 }}).addTo(window.dynamicRouteLayer);
-                        }}
-                        if (s.service_coords && s.service_coords.length > 1) {{
-                            L.polyline(s.service_coords, {{ color: mainColor, weight: 5, opacity: i === stepIdx ? 1.0 : 0.85 }}).addTo(window.dynamicRouteLayer);
-                        }}
-                    }}
-                    var isCtrl = s.is_control_target;
-                    var isAct = (i === stepIdx && !isFull);
-                    var badgeClass = isCtrl ? 'badge-control' : (isOpt ? 'badge-opt' : 'badge-base');
-                    if (isAct) badgeClass += ' badge-active';
-
-                    var badgeIcon = L.divIcon({{
-                        html: '<div class="step-badge ' + badgeClass + '">' + s.step + '</div>',
-                        className: '', iconSize: [22, 22], iconAnchor: [11, 11]
-                    }});
-                    if (window.markersLayer) {{
-                        L.marker([s.lat, s.lon], {{ icon: badgeIcon }})
-                            .bindPopup('<b>Adım #' + s.step + ': ' + s.street + '</b><br>Saat: ' + s.arrival_time + '<br>Süpürme: ' + s.service_dist_m + ' m')
-                            .addTo(window.markersLayer);
-                    }}
-                }}
-
-                if (!isFull && currentStep.service_coords && currentStep.service_coords.length > 1 && window.activeSegmentLayer) {{
-                    L.polyline(currentStep.service_coords, {{ color: '#d4a373', weight: 12, opacity: 0.4 }}).addTo(window.activeSegmentLayer);
-                    L.polyline(currentStep.service_coords, {{ color: '#f5c088', weight: 6, opacity: 1.0 }}).addTo(window.activeSegmentLayer);
-                }}
-                if (window.truckMarker) window.truckMarker.setLatLng([currentStep.lat, currentStep.lon]);
-
-                if (!isFull && window.map && currentStep.lat && currentStep.lon) {{
-                    if (currentStep.service_coords && currentStep.service_coords.length > 1) {{
-                        var segBounds = L.latLngBounds(currentStep.service_coords);
-                        window.map.panTo(segBounds.getCenter(), {{ animate: true, duration: 0.35 }});
-                    }} else {{
-                        window.map.panTo([currentStep.lat, currentStep.lon], {{ animate: true, duration: 0.35 }});
-                    }}
-                }}
-            }};
-
-            window.goToStep = function(stepNum) {{
-                var idx = Math.max(0, Math.min({total_steps - 1}, stepNum - 1));
-                window.renderStep(idx, false);
-            }};
-            window.nextStep = function() {{
-                if (window.currentStepIndex < {total_steps - 1}) window.goToStep(window.currentStepIndex + 2);
-                else window.pause();
-            }};
-            window.prevStep = function() {{
-                if (window.currentStepIndex > 0) window.goToStep(window.currentStepIndex);
-            }};
-            window.togglePlay = function() {{
-                if (window.isPlaying) window.pause();
-                else window.play();
-            }};
-            window.play = function() {{
-                window.isPlaying = true;
-                var btn = document.getElementById('btn-play');
-                var icon = document.getElementById('play-icon');
-                if (btn && icon) {{
-                    icon.innerHTML = '<path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z"/>';
-                    btn.classList.add('playing');
-                }}
-                if (window.currentStepIndex >= {total_steps - 1}) window.goToStep(1);
-                window.playInterval = setInterval(function() {{
-                    if (window.currentStepIndex < {total_steps - 1}) window.nextStep();
-                    else window.pause();
-                }}, window.playSpeed);
-            }};
-            window.pause = function() {{
-                window.isPlaying = false;
-                var btn = document.getElementById('btn-play');
-                var icon = document.getElementById('play-icon');
-                if (btn && icon) {{
-                    icon.innerHTML = '<path d="M8 5v14l11-7z"/>';
-                    btn.classList.remove('playing');
-                }}
-                if (window.playInterval) clearInterval(window.playInterval);
-            }};
-            window.setSpeed = function(val) {{
-                window.playSpeed = parseInt(val);
-                if (window.isPlaying) {{ window.pause(); window.play(); }}
-            }};
-
-            if (document.readyState === 'loading') {{
-                document.addEventListener('DOMContentLoaded', window.initSimulator);
-            }} else {{
-                window.initSimulator();
-            }}
-        </script>
-    </body>
-    </html>
-    """
-            with open(self.output_html_path, "w", encoding="utf-8") as f:
-                f.write(html)
-
     def run_full_cycle(self) -> Tuple[Dict[str, Any], Dict[str, Any]]:
         step1_report = self.run_step_1_apply()
         step2_audit = self.run_step_2_verify(step1_report)
         return step1_report, step2_audit
 
 
-if __name__ == "__main__":
+def main() -> None:
     import argparse
-    parser = argparse.ArgumentParser(description="Çankaya Belediyesi 2 Adımlı Rota Optimizasyon Pipeline")
-    parser.add_argument("--mahalle", type=str, default="BİRLİK", help="Mahalle adı (örn: BİRLİK, YILDIZEVLER, İLKBAHAR)")
-    parser.add_argument("--day", type=str, default="Pazartesi", help="Gün (varsayılan: Pazartesi)")
-    parser.add_argument("--shift", type=str, default=None, help="Vardiya (Gece veya Gündüz)")
-    parser.add_argument("--depot-node", type=int, default=None, help="Gerçek garaj/depo OSM düğüm ID'si (verilmezse kapasite aşımı sadece UYARI olarak raporlanır, rota çizilemez)")
-    parser.add_argument("--truck-capacity-kg", type=float, default=None, help="Gerçek kamyon kapasitesi (kg). Varsayılan 20000 kg VARSAYIMDIR.")
+    parser = argparse.ArgumentParser(description="Bir mahallenin bir gün ve vardiyasını çözer, JSON ve HTML yazar.")
+    parser.add_argument("--mahalle", default="SANCAK")
+    parser.add_argument("--day", default="Pazartesi")
+    parser.add_argument("--shift", choices=["Gece", "Gündüz"], help="Verilmezse satır sayısı çok olan vardiya")
+    parser.add_argument("--depot-node", type=int, help="Gerçek deponun OSM düğümü. Verilmezse varsayılan konum (ASSUMED) kullanılır")
+    parser.add_argument("--truck-capacity-kg", type=float, help="Gerçek kapasite. Verilmezse 20000 kg (ASSUMED)")
     args = parser.parse_args()
+    logging.basicConfig(level=logging.WARNING)
 
-    pipeline = NeighborhoodPipeline(
-        mahalle_name=args.mahalle, day=args.day, shift=args.shift,
-        depot_node=args.depot_node,
-        truck_capacity_kg=args.truck_capacity_kg
-    )
-    report, audit = pipeline.run_full_cycle()
-    print("\n" + "="*70)
-    print(f"PIPELINE DÖNGÜSÜ TAMAMLANDI: {report['neighborhood']}")
-    print(f"Denetim Durumu: {audit['status']}")
-    print(f"Toplam Mesafe: {report['baseline']['total_distance_km']} km -> {report['optimized']['total_distance_km']} km ({report['savings']['distance_saved_pct']}% kazanç)")
-    print(f"Boş İntikal: {report['baseline']['deadhead_distance_km']} km -> {report['optimized']['deadhead_distance_km']} km ({report['savings']['deadhead_saved_pct']}% kazanç)")
-    print(f"Eşleşme Oranı: %{report['match_quality']['match_rate_pct']} (fallback: {report['match_quality']['matched_by_fallback']} sokak)")
-    if pipeline.depot_node is None and (report['baseline']['capacity_warnings'] or report['optimized']['capacity_warnings']):
-        print(f"UYARI: Depo tanımlı değil, kapasite aşımı tespit edildi ama çoklu tur rotası çizilemedi. --depot-node ile gerçek garaj konumu verin.")
-    print("="*70)
+    depot = {"depot_node": args.depot_node} if args.depot_node else {"depot_latlon": DEPOT_LATLON, "depot_is_assumed": True}
+    report, audit_result = NeighborhoodPipeline(args.mahalle, day=args.day, shift=args.shift, truck_capacity_kg=args.truck_capacity_kg,
+                                                **depot).run_full_cycle()
+    print_summary(report, audit_result)
+
+
+def print_summary(report: Dict[str, Any], audit_result: Dict[str, Any]) -> None:
+    b, o = report["baseline"], report["optimized"]
+    print(f"{report['neighborhood']}, {report['day']}, {report['shift']}: {b['visits']} ziyaret "
+          f"({report['coverage']['scheduled_rows']} çizelge satırından)")
+    for label, key, unit in (("Toplam mesafe", "total_distance_km", "km"), ("Boş seyir", "deadhead_distance_km", "km"),
+                             ("Zamanında başlama", "sla_on_time_pct", "%"), ("Toplam gecikme", "total_delay_minutes", "dk"),
+                             ("Süre", "total_duration_hours", "sa")):
+        print(f"  {label:<18} {b[key]:>9} -> {o[key]:>9} {unit}")
+    print(f"  Denetim: {audit_result['status']}")
+    for issue in audit_result["issues"]:
+        print(f"    - {issue}")
+
+
+if __name__ == "__main__":
+    main()

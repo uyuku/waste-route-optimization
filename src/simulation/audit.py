@@ -162,7 +162,7 @@ def audit(p, report: Dict[str, Any]) -> Dict[str, Any]:
           f"Kapasite {warnings} noktada aşılıyor; depo konumu tanımlı olmadığı ya da tek yük kamyona sığmadığı için "
           "boşaltma seferi hesaplanamadı. Gerçek mesafe raporlanandan uzundur." if p.depot_node is None else
           f"Tek ziyaretin yükü kamyon kapasitesini {warnings} noktada aşıyor; depo seferi bunu çözmez.",
-          depot_configured=p.depot_node is not None, truck_capacity_kg=p.truck_capacity_kg, capacity_is_assumed=p.capacity_is_assumed,
+          depot_configured=p.depot_node is not None and not p.depot_is_assumed, truck_capacity_kg=p.truck_capacity_kg, capacity_is_assumed=p.capacity_is_assumed,
           depot_is_assumed=p.depot_is_assumed, optimized_depot_trips=opt.get("depot_trips", 0),
           baseline_depot_trips=base.get("depot_trips", 0), unresolved_capacity_warnings=warnings)
     if p.capacity_is_assumed:

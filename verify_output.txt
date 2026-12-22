@@ -36,4 +36,4 @@ PASSED tests/test_contract.py::test_path_geometry_follows_travel_direction
 PASSED tests/test_contract.py::test_parallel_edges_draw_the_edge_that_was_measured
 PASSED tests/test_contract.py::test_js_trajectory_has_no_nan_and_reports_no_gaps_for_depot_run
 PASSED tests/test_contract.py::test_js_trajectory_reports_instead_of_teleporting
-24 passed, 3 warnings in 13.99s
+24 passed, 3 warnings in 15.44s
