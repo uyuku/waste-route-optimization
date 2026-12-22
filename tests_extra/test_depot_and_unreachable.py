@@ -93,3 +93,11 @@ def test_resolve_path_contract():
     assert p._resolve_path(0, 1) == ([0, 1], 111.0, False)
     assert p._resolve_path(1, 0) == ([1, 0], 111.0, True)
     assert p._resolve_path(0, 3) == ([], math.inf, True)
+
+
+@pytest.mark.parametrize("depot", [None, 0])
+def test_single_visit_heavier_than_the_truck_is_reported(depot):
+    p = random_pipeline(9, streets=8, depot=depot, cap=300.0)
+    heavy = [s["street"] for s in p.streets if s["demand_kg"] > 300]
+    for r in (p._run_baseline(), p._run_fixed_endpoint_carp()):
+        assert set(heavy) <= {w["before_street"] for w in r["capacity_warnings"]} and heavy

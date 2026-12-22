@@ -38,11 +38,8 @@ import json
 import logging
 import math
 from typing import Any, Dict, Iterable, List, Optional, Tuple
-import numpy as np
 import pandas as pd
 import networkx as nx
-from ortools.constraint_solver import routing_enums_pb2
-from ortools.constraint_solver import pywrapcp
 from shapely import prepare
 from shapely.geometry import Point
 
@@ -51,6 +48,7 @@ from src.road_network import RoadGraphMissing, Router, haversine_m, load_city_ne
 from src.assumptions import value as assumed
 from src.schedule import InvalidWindow, clock_to_min, load_schedule, parse_window, shift_of, window_text
 from src.service_walk import ServiceWalk, build_walk
+from src.simulation.route_solver import DEPOT_STOP, LATENESS_PENALTY_M_PER_MIN, Plan, Visit, best_directions, solve
 from src.street_names import Match, fold, is_area_description, match_street, parse, split_csv_name
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
@@ -86,7 +84,8 @@ TRUCK_CAPACITY_KG_DEFAULT = assumed("truck_capacity_kg")  # ASSUMED
 
 CONFIRMED_TIERS = ("exact", "alias")
 ROUTING_MARGIN_M = 1500.0
-DEPOT_STOP = -1
+BASELINE_NAME = "Saat sırası (belediye çizelge sırası)"
+OPTIMIZED_NAME = "Optimize sıra (zaman pencereli)"
 
 
 class NeighborhoodPipeline:
@@ -398,10 +397,11 @@ class NeighborhoodPipeline:
         return min(main, key=lambda n: (haversine_m(lat, lon, *self._node_latlon(n)), n))
 
     def _router(self, undirected: bool = False) -> Router:
-        key = (id(self.G), self.G.number_of_nodes(), self.G.number_of_edges(), undirected)
-        if self._routers.get(undirected, (None, None))[0] != key:
-            self._routers[undirected] = (key, Router(self.G, undirected=undirected))
-        return self._routers[undirected][1]
+        graph, router = self._routers.get(undirected, (None, None))
+        if graph is not self.G:
+            router = Router(self.G, undirected=undirected)
+            self._routers[undirected] = (self.G, router)
+        return router
 
     def _index_osm_edges(self):
         """Ad -> kenar dizini. Mahalle sınırı biliniyorsa yalnızca sınır içindeki kenarlar girer."""
@@ -670,7 +670,7 @@ class NeighborhoodPipeline:
         steps: List[Dict[str, Any]] = []
         warnings: List[Dict[str, Any]] = []
         violations: List[Dict[str, Any]] = []
-        visit_no, from_depot = 0, False
+        visit_no, from_depot, late_exact = 0, False, 0.0
 
         for i in order:
             if i == DEPOT_STOP:
@@ -700,6 +700,11 @@ class NeighborhoodPipeline:
                                  "note": "Depo konumu tanımlı değil; boşaltma seferi hesaplanamadı."})
                 load = 0.0
 
+            if demand > self.truck_capacity_kg:
+                warnings.append({"before_street": street["street"], "load_at_trigger_kg": round(demand, 1),
+                                 "truck_capacity_kg": self.truck_capacity_kg,
+                                 "note": "Tek ziyaretin tahmini yükü kamyon kapasitesini aşıyor; depo seferi bunu çözmez."})
+
             leg = self._transit_step(node, entry)
             meters = leg.pop("_meters")
             if from_depot:
@@ -716,6 +721,7 @@ class NeighborhoodPipeline:
             load += demand
             total_load += demand
             if late > 0:
+                late_exact += begin - street["end_min"]
                 violations.append({"street": street["street"], "window": street["time_window_str"], "minutes_late": late})
 
             path = street["service_path"]
@@ -764,83 +770,39 @@ class NeighborhoodPipeline:
             "late_visits": len(violations),
             "total_delay_minutes": round(sum(v["minutes_late"] for v in violations), 1),
             "window_violations": violations,
+            "objective_m": round(1000.0 * km + LATENESS_PENALTY_M_PER_MIN * late_exact
+                                 + BIG_M_UNREACHABLE_METERS * sum(1 for s in steps if s["transit_unreachable"]), 1),
             "steps": steps,
         }
 
+    def _visits(self) -> List[Visit]:
+        return [Visit(entry=s["entry_node"], exit=s["exit_node"], reversible=bool(s.get("reversible")), service_min=self._service_min(s),
+                      start_min=s["start_min"], end_min=s["end_min"], demand_kg=s["demand_kg"]) for s in self.streets]
+
+    def _clock_plan(self) -> Plan:
+        """
+        Çizelgenin saat sırası. Çizelge sokağın hangi ucundan girileceğini söylemez; mevcut plana
+        da en kısa yön seçimi verilir, yoksa tasarruf keyfi yönlerden kaynaklanıyormuş gibi şişer.
+        """
+        order = self._with_depot_stops(list(range(len(self.streets))))
+        return Plan(tuple(order), best_directions(self._visits(), order, self.depot_node, self._leg_m))
+
     def _run_baseline(self) -> Dict[str, Any]:
-        sequence = list(range(len(self.streets)))
-        return self._simulate_route(sequence, name="Mevcut Belediye Takvimi (Baseline)", respect_wait=True)
+        plan = self._clock_plan()
+        return self._simulate_route(list(plan.sequence), name=BASELINE_NAME, reverse=plan.reverse)
 
     def _run_fixed_endpoint_carp(self) -> Dict[str, Any]:
-        N = len(self.streets)
-        start_idx = 0
-        end_idx = N - 1
-
-        if N == 1:
-            opt_indices = [0]
-        else:
-            dist_mat = np.zeros((N, N), dtype=int)
-            for i in range(N):
-                for j in range(N):
-                    if i != j:
-                        dist_mat[i][j] = int(round(self._leg_m(self.streets[i]["exit_node"], self.streets[j]["entry_node"])))
-
-            manager = pywrapcp.RoutingIndexManager(N, 1, [start_idx], [end_idx])
-            routing = pywrapcp.RoutingModel(manager)
-
-            def dist_cb(from_idx, to_idx):
-                from_node = manager.IndexToNode(from_idx)
-                to_node = manager.IndexToNode(to_idx)
-                return dist_mat[from_node][to_node]
-
-            transit_cb = routing.RegisterTransitCallback(dist_cb)
-            routing.SetArcCostEvaluatorOfAllVehicles(transit_cb)
-
-            svc_min = [self.streets[i]["service_dist_m"] / 1000.0 * SERVICE_TIME_PER_KM_MIN + 2.0 for i in range(N)]
-            def time_cb(from_idx, to_idx):
-                a, b = manager.IndexToNode(from_idx), manager.IndexToNode(to_idx)
-                return int(round(svc_min[a] + dist_mat[a][b] / 1000.0 / AVG_SPEED_KMH * 60.0))
-            t_cb = routing.RegisterTransitCallback(time_cb)
-            routing.AddDimension(t_cb, 600, 3000, False, "Time")
-            td = routing.GetDimensionOrDie("Time")
-            for j in range(N):
-                lo, hi = int(self.streets[j]["start_min"]), int(self.streets[j]["end_min"])
-                idx = routing.Start(0) if j == start_idx else (routing.End(0) if j == end_idx else manager.NodeToIndex(j))
-                td.CumulVar(idx).SetRange(lo, hi)
-
-            search_params = pywrapcp.DefaultRoutingSearchParameters()
-            search_params.first_solution_strategy = routing_enums_pb2.FirstSolutionStrategy.PATH_CHEAPEST_ARC
-            search_params.local_search_metaheuristic = routing_enums_pb2.LocalSearchMetaheuristic.GUIDED_LOCAL_SEARCH
-            search_params.time_limit.seconds = 3
-
-            sol = routing.SolveWithParameters(search_params)
-            if not sol:
-                # Fallback to soft upper bound for real data where hard windows may be infeasible
-                routing = pywrapcp.RoutingModel(manager)
-                transit_cb = routing.RegisterTransitCallback(dist_cb)
-                routing.SetArcCostEvaluatorOfAllVehicles(transit_cb)
-                t_cb = routing.RegisterTransitCallback(time_cb)
-                routing.AddDimension(t_cb, 600, 3000, False, "Time")
-                td = routing.GetDimensionOrDie("Time")
-                for j in range(N):
-                    lo, hi = int(self.streets[j]["start_min"]), int(self.streets[j]["end_min"])
-                    idx = routing.Start(0) if j == start_idx else (routing.End(0) if j == end_idx else manager.NodeToIndex(j))
-                    td.CumulVar(idx).SetMin(lo)
-                    td.SetCumulVarSoftUpperBound(idx, hi, 100_000)
-                sol = routing.SolveWithParameters(search_params)
-
-            if sol:
-                index = routing.Start(0)
-                opt_indices = []
-                while not routing.IsEnd(index):
-                    node_idx = manager.IndexToNode(index)
-                    opt_indices.append(node_idx)
-                    index = sol.Value(routing.NextVar(index))
-                opt_indices.append(manager.IndexToNode(index))
-            else:
-                opt_indices = list(range(N))
-
-        return self._simulate_route(opt_indices, name="ABM / CARP Sabit Giriş-Çıkış Optimize Rota", respect_wait=True)
+        """
+        İlk ve son sokak sabitken en iyi sıra. Saat sırası da adaydır: çözücü onu geçemezse
+        sonuç mevcut plandır ve tasarruf sıfır görünür.
+        """
+        visits, clock_plan = self._visits(), self._clock_plan()
+        plans = solve(visits, clock_plan, self.depot_node, self.truck_capacity_kg, AVG_SPEED_KMH, UNLOAD_TIME_MIN, self._leg_m)
+        plans += [Plan(p.sequence, best_directions(visits, p.sequence, self.depot_node, self._leg_m)) for p in plans]
+        results = [self._simulate_route(list(p.sequence), name=OPTIMIZED_NAME, reverse=p.reverse) for p in [clock_plan, *plans]]
+        best = min(range(len(results)), key=lambda k: (results[k]["objective_m"], k))
+        results[best]["kept_clock_order"] = best == 0
+        return results[best]
 
     def _extract_edge_coords(self) -> List[List[List[float]]]:
         edges_coords = []
