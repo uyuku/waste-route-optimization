@@ -1449,89 +1449,59 @@ def build_unified_application():
         }}
 
         function buildContinuousTrajectory(steps) {{
-            const points = [];
-            const stepMeta = [];
-            const discontinuities = [];
-            if (!steps || steps.length === 0) return {{ points: [], totalMeters: 0, stepMeta: [], discontinuities: [] }};
+            // Adımların çizgilerini tek yörüngede birleştirir. Parçalar arası 25 m'yi aşan her sıçrama
+            // `discontinuities` içine yazılır; mesafeye eklenmez ve araç o aralıkta yürütülmez.
+            const MAX_JUMP_M = 25;
+            const points = [], stepMeta = [], discontinuities = [];
+            const isPoint = (c) => Array.isArray(c) && Number.isFinite(c[0]) && Number.isFinite(c[1]);
+            const travelled = () => (points.length ? points[points.length - 1].cumDist : 0);
 
-            steps.forEach((s, sIdx) => {{
-                const sTransitStartDist = points.length > 0 ? points[points.length - 1].cumDist : 0;
-                let sServiceStartDist = sTransitStartDist;
+            const add = (c, stepIdx, phase, startsPiece) => {{
+                const last = points[points.length - 1];
+                const meters = last ? haversineMeters(last.lat, last.lon, c[0], c[1]) : 0;
+                if (last && meters < 0.05) return;
+                const jump = Boolean(last) && startsPiece && meters > MAX_JUMP_M;
+                if (jump) discontinuities.push({{ step: stepIdx, meters: Math.round(meters) }});
+                points.push({{ lat: c[0], lon: c[1], stepIdx, phase, jump, cumDist: travelled() + (jump ? 0 : meters) }});
+            }};
 
-                if (s.transit_coords && s.transit_coords.length > 0) {{
-                    s.transit_coords.forEach((c) => {{
-                        if (points.length > 0) {{
-                            const last = points[points.length - 1];
-                            if (Math.abs(last.lat - c[0]) < 1e-7 && Math.abs(last.lon - c[1]) < 1e-7) {{
-                                return;
-                            }}
-                        }}
-                        const prevDist = points.length > 0 ? points[points.length - 1].cumDist : 0;
-                        const legDist = points.length > 0 ? haversineMeters(points[points.length - 1].lat, points[points.length - 1].lon, c[0], c[1]) : 0;
-                        points.push({{
-                            lat: c[0],
-                            lon: c[1],
-                            stepIdx: sIdx,
-                            phase: 'transit',
-                            street: s.street,
-                            time: s.arrival_time,
-                            cumDist: prevDist + legDist
-                        }});
+            (steps || []).forEach((s, stepIdx) => {{
+                const transitStartDist = travelled();
+                let serviceStartDist = transitStartDist, drawn = 0;
+                [['transit', s.transit_coords], ['service', s.service_coords]].forEach(([phase, coords]) => {{
+                    if (phase === 'service') serviceStartDist = travelled();
+                    let startsPiece = true;
+                    (coords || []).forEach((c) => {{
+                        if (!isPoint(c)) {{ startsPiece = true; return; }}
+                        add(c, stepIdx, phase, startsPiece);
+                        startsPiece = false;
+                        drawn += 1;
                     }});
-                }}
-
-                if (points.length > 0) {{
-                    sServiceStartDist = points[points.length - 1].cumDist;
-                }}
-
-                if (s.service_coords && s.service_coords.length > 0) {{
-                    s.service_coords.forEach((c) => {{
-                        if (points.length > 0) {{
-                            const last = points[points.length - 1];
-                            if (Math.abs(last.lat - c[0]) < 1e-7 && Math.abs(last.lon - c[1]) < 1e-7) {{
-                                return;
-                            }}
-                        }}
-                        const prevDist = points.length > 0 ? points[points.length - 1].cumDist : 0;
-                        const legDist = points.length > 0 ? haversineMeters(points[points.length - 1].lat, points[points.length - 1].lon, c[0], c[1]) : 0;
-                        points.push({{
-                            lat: c[0],
-                            lon: c[1],
-                            stepIdx: sIdx,
-                            phase: 'service',
-                            street: s.street,
-                            time: s.departure_time,
-                            cumDist: prevDist + legDist
-                        }});
-                    }});
-                }} else if (!(s.transit_coords && s.transit_coords.length > 0) && Number.isFinite(s.lat) && Number.isFinite(s.lon)) {{
-                    if (points.length > 0) {{
-                        const gap = haversineMeters(points[points.length - 1].lat, points[points.length - 1].lon, s.lat, s.lon);
-                        if (gap > 25) discontinuities.push({{ step: sIdx, meters: Math.round(gap) }});
-                    }}
-                    const prevDist = points.length > 0 ? points[points.length - 1].cumDist : 0;
-                    points.push({{
-                        lat: s.lat,
-                        lon: s.lon,
-                        stepIdx: sIdx,
-                        phase: 'service',
-                        street: s.street,
-                        time: s.departure_time,
-                        cumDist: prevDist
-                    }});
-                }}
-
-                stepMeta.push({{
-                    stepIdx: sIdx,
-                    transitStartDist: sTransitStartDist,
-                    serviceStartDist: sServiceStartDist,
-                    endDist: points.length > 0 ? points[points.length - 1].cumDist : 0,
-                    roadLocation: (s.service_coords && s.service_coords.length > 0) ? s.service_coords[0] : (s.transit_coords && s.transit_coords.length > 0 ? s.transit_coords[s.transit_coords.length - 1] : [s.lat, s.lon])
                 }});
+                if (drawn === 0) {{
+                    if (isPoint([s.lat, s.lon])) add([s.lat, s.lon], stepIdx, 'service', true);
+                    else discontinuities.push({{ step: stepIdx, meters: null }});
+                }}
+                stepMeta.push({{ stepIdx, transitStartDist, serviceStartDist, endDist: travelled() }});
             }});
+            return {{ points, totalMeters: travelled(), stepMeta, discontinuities }};
+        }}
 
-            const totalMeters = points.length > 0 ? points[points.length - 1].cumDist : 0;
-            return {{ points, totalMeters, stepMeta, discontinuities }};
+        function locateOnTrajectory(points, dist) {{
+            // Parçanın evresi ve adımı, vardığı noktadan okunur: ilk hizmet parçası böylece 'service' olur.
+            if (!points.length) return null;
+            let low = 0, high = points.length - 1;
+            while (low < high) {{
+                const mid = (low + high + 1) >> 1;
+                if (points[mid].cumDist <= dist) low = mid; else high = mid - 1;
+            }}
+            const from = points[low], to = points[Math.min(low + 1, points.length - 1)];
+            const length = to.cumDist - from.cumDist;
+            const f = length > 0 ? Math.max(0, Math.min(1, (dist - from.cumDist) / length)) : 0;
+            return {{
+                index: low, lat: from.lat + f * (to.lat - from.lat), lon: from.lon + f * (to.lon - from.lon),
+                phase: to.phase, stepIdx: to.stepIdx, from, to,
+            }};
         }}
 
         function createTruckMarker(lat, lon, angle, phase) {{
@@ -1695,23 +1665,8 @@ def build_unified_application():
             dist = Math.max(0, Math.min(dist, totalTrajectoryMeters));
             currentTrajDist = dist;
 
-            let low = 0, high = activeTrajectory.length - 1;
-            while (low <= high) {{
-                const mid = (low + high) >> 1;
-                if (activeTrajectory[mid].cumDist <= dist) {{
-                    low = mid + 1;
-                }} else {{
-                    high = mid - 1;
-                }}
-            }}
-            const idx = Math.max(0, Math.min(high, activeTrajectory.length - 2));
-            const p1 = activeTrajectory[idx];
-            const p2 = activeTrajectory[idx + 1];
-
-            const segLen = p2.cumDist - p1.cumDist;
-            const fraction = segLen > 0 ? (dist - p1.cumDist) / segLen : 0;
-            const lat = p1.lat + fraction * (p2.lat - p1.lat);
-            const lon = p1.lon + fraction * (p2.lon - p1.lon);
+            const at = locateOnTrajectory(activeTrajectory, dist);
+            const idx = at.index, p1 = at.from, p2 = at.to, lat = at.lat, lon = at.lon;
             const bearing = calcBearing(p1.lat, p1.lon, p2.lat, p2.lon);
 
             if (truckMarker) {{
@@ -1722,7 +1677,7 @@ def build_unified_application():
                     if (cont) cont.style.transform = `rotate(${{bearing}}deg)`;
                     const body = el.querySelector('.truck-body');
                     if (body) {{
-                        body.className = `truck-body ${{p1.phase === 'service' ? 'service' : 'transit'}}`;
+                        body.className = `truck-body ${{at.phase === 'service' ? 'service' : 'transit'}}`;
                     }}
                 }}
             }}
@@ -1734,15 +1689,15 @@ def build_unified_application():
             }}
 
             const steps = (currentSimData && currentSimData.optimized.steps) || [];
-            const curStep = steps[p1.stepIdx] || steps[0];
+            const curStep = steps[at.stepIdx] || steps[0];
 
-            document.getElementById('player-step-counter').innerText = `Adım ${{p1.stepIdx + 1}} / ${{steps.length}}`;
-            document.getElementById('player-current-street').innerText = p1.street;
+            document.getElementById('player-step-counter').innerText = `Adım ${{at.stepIdx + 1}} / ${{steps.length}}`;
+            document.getElementById('player-current-street').innerText = curStep.street;
             document.getElementById('player-time-window').innerText = `${{curStep.arrival_time}} - ${{curStep.departure_time}}`;
 
             const phaseBadge = document.getElementById('player-phase-badge');
             if (phaseBadge) {{
-                if (p1.phase === 'service') {{
+                if (at.phase === 'service') {{
                     phaseBadge.className = 'phase-badge service';
                     phaseBadge.innerText = 'ÇÖP TOPLANIYOR';
                 }} else {{
@@ -1757,7 +1712,7 @@ def build_unified_application():
             }}
 
             document.querySelectorAll('.drawer-row').forEach(r => r.classList.remove('active'));
-            const activeRow = document.getElementById(`drawer-row-${{p1.stepIdx}}`);
+            const activeRow = document.getElementById(`drawer-row-${{at.stepIdx}}`);
             if (activeRow) {{
                 activeRow.classList.add('active');
                 activeRow.scrollIntoView({{ behavior: 'smooth', block: 'nearest' }});
