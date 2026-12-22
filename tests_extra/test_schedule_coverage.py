@@ -2,6 +2,7 @@
 import collections
 import random
 
+from paths import ROOT  # noqa: F401
 import networkx as nx
 import pandas as pd
 import pytest

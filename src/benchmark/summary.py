@@ -39,7 +39,7 @@ NOT_DONE = [
     "Garajdan ilk sokağa ve son sokaktan garaja gidiş hesaplanmadı: garaj konumu bilinmiyor.",
     "Trafik, park etmiş araç, kamyonun giremeyeceği dar sokak ve dönüş yasağı modellenmedi.",
 ]
-SUMS = {"total_km": "total_distance_km", "service_km": "service_distance_km", "deadhead_km": "deadhead_distance_km", "depot_km": "extra_depot_distance_km",
+SUMS = {"total_km": "total_distance_km", "service_km": "service_distance_km", "connector_km": "service_connector_km", "deadhead_km": "deadhead_distance_km", "depot_km": "extra_depot_distance_km",
         "duration_h": "total_duration_hours", "wait_min": "total_wait_min", "late_min": "total_delay_minutes", "visits": "visits",
         "late_visits": "late_visits", "depot_trips": "depot_trips"}
 
@@ -128,6 +128,27 @@ def neighborhood_row(report: Dict[str, Any]) -> Dict[str, Any]:
     }
 
 
+def group(runs) -> Dict[str, Any]:
+    """Bir çalıştırma grubunun haftalık mesafesi. Tasarrufun hangi vardiyalardan geldiğini gösterir."""
+    b, o = (sum(n * r[side]["total_distance_km"] for n, r in runs) for side in ("baseline", "optimized"))
+    return {"runs": sum(n for n, _ in runs), "visits": sum(n * r["baseline"]["visits"] for n, r in runs), "baseline_km": round(b, 1), "optimized_km": round(o, 1),
+            "saved_pct": round(100 * (b - o) / b, 1) if b else 0.0}
+
+
+def repeat_windows(runs) -> Dict[str, Any]:
+    """Aynı vardiyada aynı sokağın ikinci ve sonraki aralıkları. Her biri tam geçiş sayılıyor; bu bir açık sorudur."""
+    visits = km = 0.0
+    for n, r in runs:
+        seen = set()
+        for s in r["baseline"]["steps"]:
+            if s.get("type") == "DEPOT_TRIP":
+                continue
+            if s["street"] in seen:
+                visits, km = visits + n, km + n * s["service_dist_m"] / 1000
+            seen.add(s["street"])
+    return {"status": "ASSUMED", "visits": round(visits), "service_km": round(km, 1)}
+
+
 def energy(km_per_week: float) -> Dict[str, Any]:
     """Aynı kilometrede motorin ve elektrik. Araç bedeli, batarya ve şarj altyapısı bilinmediği için geri ödeme hesaplanmaz."""
     year = km_per_week * value("weeks_per_year")
@@ -174,7 +195,13 @@ def build() -> Dict[str, Any]:
         "year": {"status": "ASSUMED", "weeks": weeks, **{k: round(saved[k] * weeks) for k in ("total_km", "fuel_l", "co2_kg", "fuel_cost_try")}},
         "one_truck_check": {"runs": sum(n for n, _ in all_runs),
                             "runs_impossible_with_one_truck": sum(n for n, x in all_runs if x["min_trucks_for_windows"] > 1),
+                            "share_of_lateness_pct": round(100 * sum(n * x["optimized"]["total_delay_minutes"] for n, x in all_runs if x["min_trucks_for_windows"] > 1)
+                                                           / max(0.1, opt["late_min"]), 1),
                             "note": "Varsayılan toplama hızında, yol süresi sıfır sayılsa bile bütün pencereleri tek kamyonla tutturmanın mümkün olmadığı çalıştırmalar."},
+        "savings_by_feasibility": {
+            "one_truck_impossible": group([(n, x) for n, x in all_runs if x["min_trucks_for_windows"] > 1]),
+            "one_truck_may_suffice": group([(n, x) for n, x in all_runs if x["min_trucks_for_windows"] <= 1])},
+        "repeat_windows": repeat_windows(all_runs),
         "runs_longer_than_clock_order": sum(n for n, x in all_runs if x["savings"]["distance_saved_km"] < -0.005),
         "runs_kept_in_clock_order": sum(n for n, x in all_runs if x["optimized"]["kept_clock_order"]),
         "by_day": by_day,
@@ -196,7 +223,7 @@ def print_summary(s: Dict[str, Any]) -> None:
     print(f"\n{s['neighborhood_count']} mahalle, haftada {s['runs_per_week']} çalıştırma")
     print(f"Kapsama: {c['modeled_visits']} / {c['scheduled_rows']} çizelge satırı (%{c['coverage_pct']})\n")
     print(f"{'Haftalık':<26}{'Saat sırası':>14}{'Optimize':>14}{'Fark':>12}")
-    for label, key, assumed in (("Toplam mesafe (km)", "total_km", ""), ("  hizmet", "service_km", ""), ("  boş seyir", "deadhead_km", ""),
+    for label, key, assumed in (("Toplam mesafe (km)", "total_km", ""), ("  toplama", "service_km", ""), ("    bunun dönüş yolu", "connector_km", ""), ("  boş seyir", "deadhead_km", ""),
                                 ("  boşaltma seferi", "depot_km", "*"), ("Zamanında başlama (%)", "on_time_pct", "*"),
                                 ("Toplam gecikme (saat)", "late_min", "*"), ("Çalışma süresi (saat)", "duration_h", "*"), ("Motorin (L)", "fuel_l", "*"),
                                 ("Yakıt maliyeti (TL)", "fuel_cost_try", "*")):
@@ -205,8 +232,9 @@ def print_summary(s: Dict[str, Any]) -> None:
     print(f"\n* Varsayılan (ASSUMED) hız, kapasite, talep, depo, tüketim ve fiyata bağlıdır.")
     print(f"Mesafe değişimi: %{-d['total_km_pct']:+.1f}. Tek kamyonla pencereleri tutmanın imkânsız olduğu çalıştırma: "
           f"{s['one_truck_check']['runs_impossible_with_one_truck']} / {s['one_truck_check']['runs']}")
+    print("Modelin dışında kalanlar:")
     for line in s["not_done"]:
-        print(f"Yapılmadı: {line}")
+        print(f"- {line}")
 
 
 if __name__ == "__main__":

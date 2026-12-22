@@ -26,7 +26,7 @@ from shapely.geometry import MultiPoint, Point, Polygon, mapping, shape
 from shapely.ops import unary_union
 
 from src.road_network import load_city_network, split_names
-from src.street_names import fold, match_street, tokenize
+from src.street_names import match_street, tokenize
 
 BOUNDARY_FILE = Path("data/reference/neighborhood_boundaries.geojson")
 SCHEDULE_CSV = "data/raw/cankaya_cop_takvimi.csv"

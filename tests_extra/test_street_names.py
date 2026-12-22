@@ -1,6 +1,6 @@
 """W4: fixture dışındaki ad eşleme durumları."""
+from paths import ROOT  # noqa: F401
 import pathlib
-import re
 
 import pytest
 

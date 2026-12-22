@@ -1,6 +1,7 @@
 """Sözleşme fixture'ından bağımsız, çeşitlendirilmiş rastgele örnekler."""
 import random
 
+from paths import ROOT  # noqa: F401
 import networkx as nx
 
 from src.road_network import Router, haversine_m

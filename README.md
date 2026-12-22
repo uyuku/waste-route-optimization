@@ -1,69 +1,74 @@
-# 🚛 Çankaya Belediyesi Atık Toplama Rota Optimizasyonu & ABM Simülasyon Sistemi
+# Çankaya atık toplama rotaları
 
-e-Devlet kapısı üzerinden toplanan 19.522 satırlık gerçek Çankaya Belediyesi çöp toplama çizelgesini (`cankaya_cop_takvimi.csv`) referans alarak kurulan **7 Günlük Ajan Tabanlı Simülasyon (ABM)**, **Zaman Pencereli Rota Optimizasyonu (VRPTW)** ve **Elektrikli Filo (EV) Dönüşüm Analizi** platformu.
+Çankaya Belediyesi'nin yayımladığı çöp toplama çizelgesini (19.522 satır, 124 mahalle) gerçek yol ağına yerleştirir, her vardiyayı iki sırayla yürütür ve karşılaştırır:
 
----
+- **Saat sırası**: çizelgenin yazdığı başlangıç saatlerine göre sıra.
+- **Optimize sıra**: aynı ziyaretler, ilk ve son sokak sabit, zaman pencereleri kısıt olarak çözücüde.
 
-## 📊 7 Günlük Haftalık Benchmark ve Yıllık Projeksiyonlar
+Karşılaştırma sürücülerin gerçekte izlediği rotayla değildir. GPS verisi olmadığı için o karşılaştırma yapılmadı.
 
-| Performans Metriği | Mevcut Belediye Çizelgesi (Baseline) | Optimize Edilmiş Model | Kazanç / Tasarruf (Delta) |
-| :--- | :--- | :--- | :--- |
-| **Haftalık Kat Edilen Yol** | 30.559,2 km | 23.186,7 km | **🟢 7.372,6 km / Hafta (%24,1 Tasarruf)** |
-| **Haftalık Yakıt Tüketimi** | 19.991,9 Litre | 17.284,2 Litre | **🟢 2.707,7 Litre / Hafta (%13,5 Tasarruf)** |
-| **Haftalık Yakıt Maliyeti** | 899.635 ₺ | 777.788 ₺ | **🟢 121.847 ₺ / Hafta Tasarruf** |
-| **Yıllık Yakıt Tasarrufu** | - | - | **🚀 141.180 Litre Motorin / Yıl** |
-| **Yıllık Maliyet Kazancı** | - | - | **💰 6.353.103 ₺ / Yıl (6,4 Milyon TL)** |
-| **Yıllık Karbon Azalımı** | - | - | **🌱 378,4 Ton CO₂ / Yıl** |
-| **EV Dönüşüm Net OPEX Tasarrufu** | - | - | **⚡ 13.872.753 ₺ / Yıl (13,8 Milyon TL)** |
-| **Haftalık Toplanan Katı Atık** | 5.661,9 Ton | 5.661,9 Ton | **♻️ %100 Servis Edildi (19.522 Nokta)** |
+## Sonuç: bir hafta, 1.083 vardiya
 
----
+| | Saat sırası | Optimize | Fark |
+| :--- | ---: | ---: | ---: |
+| Toplam mesafe, km | 34.057 | 29.990 | −4.068 |
+| Toplama, km | 19.329 | 19.329 | 0 |
+| bunun dönüş yolu, km | 4.903 | 4.903 | 0 |
+| Boş seyir, km | 14.184 | 10.181 | −4.002 |
+| Boşaltma seferleri, km `ASSUMED` | 546 | 480 | −66 |
+| Zamanında başlayan ziyaret, % `ASSUMED` | 31,5 | 49,6 | +18,1 |
+| Toplam gecikme, saat `ASSUMED` | 46.390 | 20.443 | −25.946 |
+| Motorin, L `ASSUMED` | 12.942 | 11.396 | −1.546 |
+| Yakıt, TL `ASSUMED` | 575.906 | 507.124 | −68.782 |
 
-## 🏗️ Proje Mimarisi
+Mesafe %11,9, boş seyir %28,2 azalır. `ASSUMED` yazan satırlar ölçülmemiş hız, süre, kapasite, atık, tüketim ve fiyat değerlerine bağlıdır.
 
-```
-waste-route-optimization/
-├── data/
-│   ├── raw/
-│   │   └── cankaya_cop_takvimi.csv              # 19.522 satırlık ham takvim verisi
-│   └── processed/
-│       ├── simulation_results.json              # Tek gün simülasyon çıktısı
-│       └── weekly_simulation_results.json       # 7 günlük tam simülasyon ve EV analiz çıktısı
-├── src/
-│   ├── data_loader.py                           # Zaman penceresi ve koordinat ayrıştırıcı
-│   ├── models/
-│   │   ├── truck_agent.py                       # Kamyon ajanı (kapasite, hız, yakıt tüketimi)
-│   │   ├── street_node.py                       # Sokak düğümü (atık talebi ve zaman penceresi)
-│   │   └── environment.py                       # Kentsel yol ağı ve mesafe hesaplayıcı
-│   ├── simulation/
-│   │   ├── engine.py                            # Günlük simülasyon motoru
-│   │   ├── weekly_runner.py                     # 7 günlük tam haftalık simülasyon koşucusu
-│   │   └── metrics.py                           # Yakıt, mesafe, SLA ve CO2 metrikleri
-│   ├── optimization/
-│   │   ├── vrp_optimizer.py                     # VRPTW ve 2-Opt rota optimizasyon algoritması
-│   │   ├── benchmark.py                         # Karşılaştırma ve yıllık projeksiyon motoru
-│   │   └── scenario_analysis.py                 # EV dönüşüm fizibilitesi ve bayram stres testi
-│   └── visualization/
-│       ├── map_view.py                          # Folium interaktif rota haritası
-│       ├── dashboard.py                         # HTML yönetici dashboard üreteci
-│       └── interactive_explorer.py              # İnteraktif SPA senaryo gezgini
-├── output/
-│   ├── cankaya_route_map.html                   # İnteraktif harita çıktısı
-│   ├── simulation_dashboard.html                # Yönetici dashboard çıktısı
-│   └── cankaya_interactive_explorer.html        # Senaryo ve filo gezgini
-├── run_simulation.py                            # Tekil simülasyon çalıştırıcı
-├── run_full_system.py                           # 7 günlük tam sistem çalıştırıcı
-└── requirements.txt                             # Bağımlılıklar
-```
+Sonuçları okurken bilinmesi gerekenler:
 
----
+- **Kapsama %84,4.** 19.522 satırın 16.475 tanesi rotada. 2.726 satırın sokak adı yol ağında yok, 194 satır sokak değil alan tanımı, 127 satırdaki ad yalnızca mahalle dışında var. Rotadaki 1.763 satır yaklaşık ad eşleşmesidir ve doğrulanmalıdır.
+- **Tek kamyon çoğu yerde yetmiyor.** 1.083 vardiyanın 511 tanesinde bütün pencereleri tek kamyonla tutmak, varsayılan toplama hızında mümkün değil. Optimize sıradaki gecikmenin %99,9 kadarı bu vardiyalarda.
+- **Tasarrufun neredeyse tamamı bu vardiyalardan gelir.** Tek kamyonun yetmediği vardiyalarda mesafe %13,0 azalır: araç zaten geç kaldığı için sıra serbestçe değişebilir. Tek kamyonun yetebileceği vardiyalarda azalma %2,5. Gerçek araç sayısı bilinmeden %11,9 hedef olarak kullanılmamalıdır.
+- **Tekrarlı aralıklar sonucu çok etkiliyor.** Aynı sokağın aynı vardiyadaki ikinci ve sonraki aralıkları ayrı geçiş sayıldı: 3.627 ziyaret, 8.953 km toplama. Bunlar tek uzun iş ise toplama mesafesi yaklaşık bu kadar düşer.
+- **Toplama mesafesinin bir kısmı dönüştür.** Bölünmüş yolda karşı şeride geçmek için gidilen 4.903 km "Toplama" satırının içindedir. İki sırada da aynıdır.
+- **Bazı rotalar uzar.** 36 vardiyada çözücü gecikmeyi azaltmak için saat sırasından uzun yol seçer.
 
-## 🚀 Çalıştırma
+## Açma ve çalıştırma
+
+`output/app.html` dosyasına çift tıklayın. İnternet gerekmez; `output/data` klasörü yanında durmalıdır.
 
 ```bash
-cd /Users/o/Documents/Projects/waste-route-optimization
-source venv/bin/activate
+python3 -m venv venv && . venv/bin/activate      # Windows: venv\Scripts\activate
+pip install -r requirements.txt
 
-# 7 Günlük Tam Simülasyonu ve Raporları Çalıştır:
-python run_full_system.py
+python3 run_full_system.py                       # 124 mahalle, denetim özeti ve arayüz; yarıda kalırsa sürer
+python3 run_simulation.py --mahalle KIZILAY --day Salı --shift Gece
+python3 run_sancak_simulation.py
+
+bash scripts/verify_contract.sh                  # sözleşme testleri
+python3 -m pytest tests_extra                    # ek testler
+python3 scripts/recompute_totals.py              # yayımlanan toplamları ham adımlardan yeniden hesaplar
+python3 review_package/09_verify_simulation.py   # her kontrolün hatayı yakalayabildiğini de gösterir
 ```
+
+İlk çalıştırma yol ağı önbelleğini kurar. Tam çalıştırma 5 işçiyle, dolu bir makinede yarım saat kadar sürer. Aynı girdi her zaman aynı sonucu verir: çözücüde süre sınırı yoktur.
+
+## Gerçek değerler geldiğinde
+
+Bütün varsayımlar `src/assumptions.py` içindedir. Değeri değiştirin, `status` alanını `MEASURED` yapın, `source` alanına belgeyi yazın ve `run_full_system.py` çalıştırın. Belediyenin yanıtlaması gereken sorular arayüzün "Yöntem ve varsayımlar" sayfasında ve `cankaya_master_report.json` içindeki `open_questions` alanındadır.
+
+## Dosyalar
+
+| | |
+| :--- | :--- |
+| `src/simulation/neighborhood_pipeline.py` | Eşleme, iki sıra, rapor. Bütün sayıların tek kaynağı |
+| `src/simulation/route_solver.py` | Zaman pencereli çözücü (OR-Tools) |
+| `src/simulation/audit.py` | Sonucu ham adımlardan denetler |
+| `src/road_network.py`, `src/boundaries.py`, `src/service_walk.py` | Yol ağı, mahalle sınırları, sokağın baştan sona geçilmesi |
+| `src/street_names.py`, `src/schedule.py` | Sokak adı eşleme, çizelge ve vardiyalar |
+| `src/benchmark/` | Haftalık çalıştırma ve şehir özeti |
+| `src/visualization/build_unified_app.py` | Harita arayüzü |
+| `output/audit_rollup.json` | Mahalle başına bir satır: kapsama, eşleşme, gecikme |
+| `output/<mahalle>_simulation_report.json` | Adım adım rotalar |
+| `review_package/` | Eski sürümün arşivi; içindeki sayılar geçersizdir |
+
+Yol ve sınır verisi: © OpenStreetMap katkıcıları, ODbL.

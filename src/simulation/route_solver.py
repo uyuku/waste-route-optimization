@@ -23,9 +23,10 @@ from dataclasses import dataclass
 from typing import Callable, Iterable, List, Optional, Sequence, Tuple
 
 from ortools.constraint_solver import pywrapcp, routing_enums_pb2
+from ortools.util import optional_boolean_pb2
 
 LATENESS_PENALTY_M_PER_MIN = 6000.0
-ROUNDS = 60             # 40 ziyarete kadar; daha büyük rotalarda ziyaret sayısıyla ters orantılı azalır
+ROUNDS = 60
 SEED = 20261222
 ACCEPT_WORSE = 0.01
 DEPOT_STOP = -1
@@ -158,9 +159,7 @@ def solve(visits: Sequence[Visit], hint: Plan, depot: Optional[int], capacity_kg
         for node in reload_nodes:
             routing.AddDisjunction([manager.NodeToIndex(node)], 0)
 
-    params = pywrapcp.DefaultRoutingSearchParameters()
-    params.first_solution_strategy = routing_enums_pb2.FirstSolutionStrategy.PATH_CHEAPEST_ARC
-    params.local_search_metaheuristic = routing_enums_pb2.LocalSearchMetaheuristic.GREEDY_DESCENT
+    params = search_parameters()
     routing.CloseModelWithParameters(params)
 
     def read(solution) -> List[int]:
@@ -211,7 +210,7 @@ def solve(visits: Sequence[Visit], hint: Plan, depot: Optional[int], capacity_kg
         return []
     best = current = min(starts)
     rng = random.Random(SEED)
-    for _ in range(min(ROUNDS, ROUNDS * 40 // n) if rounds is None else rounds):
+    for _ in range(rounds_for(n) if rounds is None else rounds):
         candidate = descend(refill(_perturb(current[1], rng)))
         if candidate is None:
             continue
@@ -225,6 +224,26 @@ def solve(visits: Sequence[Visit], hint: Plan, depot: Optional[int], capacity_kg
         return Plan(tuple(nodes[k][0] for k in full), frozenset(nodes[k][0] for k in full if nodes[k][3]))
 
     return [plan(route) for route in dict.fromkeys(tuple(r[1]) for r in [best, *starts])]
+
+
+def search_parameters():
+    """Yerel arama ayarı. Hiçbir adım saate bakmaz.
+
+    OR-Tools'un `*_lns` hamleleri varsayılan olarak 0,1 saniyelik gizli bir süre sınırı taşır (`lns_time_limit`):
+    yüklü makinede farklı sonuç verebilirler. Bu yüzden kapalıdırlar.
+    """
+    params = pywrapcp.DefaultRoutingSearchParameters()
+    params.first_solution_strategy = routing_enums_pb2.FirstSolutionStrategy.PATH_CHEAPEST_ARC
+    params.local_search_metaheuristic = routing_enums_pb2.LocalSearchMetaheuristic.GREEDY_DESCENT
+    for move in params.local_search_operators.DESCRIPTOR.fields:
+        if move.name.endswith("_lns"):
+            setattr(params.local_search_operators, move.name, optional_boolean_pb2.BOOL_FALSE)
+    return params
+
+
+def rounds_for(visits: int) -> int:
+    """40 ziyarete kadar 60 tur; sonra ziyaret sayısının karesiyle azalır, en az 6. Büyük rotada tek iniş dakikaya yaklaşır."""
+    return max(6, min(ROUNDS, ROUNDS * 40 * 40 // (visits * visits)))
 
 
 def _perturb(route: List[int], rng: random.Random) -> List[int]:

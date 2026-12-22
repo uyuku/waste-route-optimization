@@ -17,7 +17,6 @@ import logging
 import os
 import sys
 import time
-from collections import Counter
 from concurrent.futures import FIRST_COMPLETED, ProcessPoolExecutor, wait
 from typing import Any, Dict, List, Optional, Tuple
 

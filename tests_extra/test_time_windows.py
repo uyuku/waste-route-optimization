@@ -3,7 +3,7 @@ import itertools
 import random
 
 import pytest
-from conftest import ROOT  # noqa: F401
+from paths import ROOT  # noqa: F401
 from instances import random_pipeline
 from src.simulation.neighborhood_pipeline import NeighborhoodPipeline
 
@@ -123,3 +123,17 @@ def test_depot_time_is_inside_the_plan():
     b, o = p._run_baseline(), p._run_fixed_endpoint_carp()
     check_common(p, b, o)
     assert o["objective_m"] < b["objective_m"]
+
+
+def test_the_search_never_looks_at_the_clock():
+    """OR-Tools'un gizli 0,1 sn'lik LNS sınırı, yüklü makinede farklı rota veriyordu (Üniversiteler, 1596.CADDE)."""
+    from ortools.util.optional_boolean_pb2 import BOOL_FALSE
+
+    from src.simulation.route_solver import search_parameters
+
+    params = search_parameters()
+    assert not params.HasField("time_limit") and params.secondary_ls_time_limit_ratio == 0
+    moves = params.local_search_operators
+    timed = [f.name for f in moves.DESCRIPTOR.fields if f.name.endswith("_lns")]
+    assert len(timed) >= 5 and all(getattr(moves, name) == BOOL_FALSE for name in timed)
+    assert params.use_cp_sat == BOOL_FALSE and params.use_generalized_cp_sat == BOOL_FALSE

@@ -1,0 +1,9 @@
+Bu klasör, Eylül 2026 sürümünün arşividir. 09_verify_simulation.py dışındaki dosyalar olduğu gibi bırakıldı.
+
+01, 04, 06 ve 07 içindeki sayılar (ör. %29,4 mesafe, %51,1 boş seyir, 11.739 TL) eski çözücüden gelir.
+O çözücü zaman pencerelerini zorlamıyor, bazı sokakları rastgele yollara atıyor ve ulaşılamayan yerlere
+uydurma mesafe yazıyordu. Bu sayılar yeniden üretilemez ve kullanılmamalıdır.
+
+Güncel sonuçlar: output/app.html ve output/cankaya_master_report.json
+Güncel kod: src/
+09_verify_simulation.py güncel kod için yeniden yazıldı ve çevrimdışı çalışır.

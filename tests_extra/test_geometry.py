@@ -4,7 +4,7 @@ import random
 
 import networkx as nx
 import pytest
-from conftest import ROOT  # noqa: F401  (yol ayarı)
+from paths import ROOT  # noqa: F401  (yol ayarı)
 from shapely.geometry import LineString
 
 from src.road_network import Router, haversine_m, load_city_network, merge_graphs, polyline_m

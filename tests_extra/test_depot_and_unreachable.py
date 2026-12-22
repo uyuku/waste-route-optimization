@@ -1,6 +1,7 @@
 """W2 / W7: depo ayakları ve ulaşılamayan çiftler (fixture dışı durumlar)."""
 import math
 
+from paths import ROOT  # noqa: F401
 import networkx as nx
 import pytest
 

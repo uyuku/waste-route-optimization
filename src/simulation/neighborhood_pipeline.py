@@ -23,7 +23,7 @@ from shapely.geometry import Point
 
 from src.boundaries import EDGE_BUFFER_M, M_PER_DEG, load_boundaries
 from src.road_network import RoadGraphMissing, Router, haversine_m, load_city_network, split_names, subgraph_in_bbox
-from src.assumptions import DEPOT_LATLON, value as assumed
+from src.assumptions import value as assumed
 from src.schedule import InvalidWindow, clock_to_min, load_schedule, parse_window, shift_of, window_text
 from src.service_walk import ServiceWalk, build_walk
 from src.simulation.audit import audit
@@ -113,8 +113,8 @@ class NeighborhoodPipeline:
         self.truck_capacity_kg = TRUCK_CAPACITY_KG_DEFAULT if truck_capacity_kg is None else truck_capacity_kg
 
         self.graph_path = f"data/processed/{self.slug}_road_graph.graphml"
-        self.output_html_path = f"output/{self.slug}_route_comparison.html"
-        self.output_json_path = f"output/{self.slug}_simulation_report.json"
+        self.output_html_path = f"output/{self.slug}_map.html"
+        self.output_json_path = f"output/{self.slug}_day_report.json"
         
         self.G = None
         self.G_undirected = None
@@ -665,23 +665,6 @@ class NeighborhoodPipeline:
         return step1_report, step2_audit
 
 
-def main() -> None:
-    import argparse
-    parser = argparse.ArgumentParser(description="Bir mahallenin bir gün ve vardiyasını çözer, JSON ve HTML yazar.")
-    parser.add_argument("--mahalle", default="SANCAK")
-    parser.add_argument("--day", default="Pazartesi")
-    parser.add_argument("--shift", choices=["Gece", "Gündüz"], help="Verilmezse satır sayısı çok olan vardiya")
-    parser.add_argument("--depot-node", type=int, help="Gerçek deponun OSM düğümü. Verilmezse varsayılan konum (ASSUMED) kullanılır")
-    parser.add_argument("--truck-capacity-kg", type=float, help="Gerçek kapasite. Verilmezse 20000 kg (ASSUMED)")
-    args = parser.parse_args()
-    logging.basicConfig(level=logging.WARNING)
-
-    depot = {"depot_node": args.depot_node} if args.depot_node else {"depot_latlon": DEPOT_LATLON, "depot_is_assumed": True}
-    report, audit_result = NeighborhoodPipeline(args.mahalle, day=args.day, shift=args.shift, truck_capacity_kg=args.truck_capacity_kg,
-                                                **depot).run_full_cycle()
-    print_summary(report, audit_result)
-
-
 def print_summary(report: Dict[str, Any], audit_result: Dict[str, Any]) -> None:
     b, o = report["baseline"], report["optimized"]
     print(f"{report['neighborhood']}, {report['day']}, {report['shift']}: {b['visits']} ziyaret "
@@ -693,7 +676,3 @@ def print_summary(report: Dict[str, Any], audit_result: Dict[str, Any]) -> None:
     print(f"  Denetim: {audit_result['status']}")
     for issue in audit_result["issues"]:
         print(f"    - {issue}")
-
-
-if __name__ == "__main__":
-    main()

@@ -2,7 +2,7 @@
 import itertools
 import random
 
-import pandas as pd
+from paths import ROOT  # noqa: F401
 import pytest
 
 from src.benchmark.weekly import min_trucks, plan
