@@ -1,0 +1,39 @@
+........................                                                 [100%]
+=============================== warnings summary ===============================
+tests/test_contract.py::test_fixture_baseline_is_window_feasible
+  <frozen importlib._bootstrap>:491: DeprecationWarning: builtin type SwigPyPacked has no __module__ attribute
+
+tests/test_contract.py::test_fixture_baseline_is_window_feasible
+  <frozen importlib._bootstrap>:491: DeprecationWarning: builtin type SwigPyObject has no __module__ attribute
+
+tests/test_contract.py::test_fixture_baseline_is_window_feasible
+  <frozen importlib._bootstrap>:491: DeprecationWarning: builtin type swigvarlink has no __module__ attribute
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+==================================== PASSES ====================================
+=========================== short test summary info ============================
+PASSED tests/test_contract.py::test_fixture_baseline_is_window_feasible
+PASSED tests/test_contract.py::test_optimized_respects_windows_at_least_as_well_as_baseline
+PASSED tests/test_contract.py::test_reported_sla_matches_independent_recount
+PASSED tests/test_contract.py::test_optimized_never_longer_than_baseline
+PASSED tests/test_contract.py::test_every_street_serviced_once_and_endpoints_fixed
+PASSED tests/test_contract.py::test_depot_steps_exist_and_all_steps_have_finite_position
+PASSED tests/test_contract.py::test_geometry_chain_is_continuous_including_depot_legs
+PASSED tests/test_contract.py::test_geometry_chain_is_continuous_without_depot
+PASSED tests/test_contract.py::test_totals_add_up_with_depot
+PASSED tests/test_contract.py::test_audit_flags_capacity_overflow_without_depot
+PASSED tests/test_contract.py::test_audit_accepts_overflow_when_depot_configured
+PASSED tests/test_contract.py::test_audit_discloses_assumed_capacity_but_can_pass_with_real_one
+PASSED tests/test_contract.py::test_name_matching[AZERBAYCAN CD.-osm0-expected0]
+PASSED tests/test_contract.py::test_name_matching[DR. MUSTAFA KEMAL CD.-osm1-None]
+PASSED tests/test_contract.py::test_name_matching[1 SOKAK-osm2-None]
+PASSED tests/test_contract.py::test_name_matching[1418.SOKAK(449.SK)-osm3-expected3]
+PASSED tests/test_contract.py::test_name_matching[ATAT\xdcRK BULVARI-osm4-expected4]
+PASSED tests/test_contract.py::test_baseline_order_is_stable_for_equal_start_times
+PASSED tests/test_contract.py::test_schedule_coverage_is_accounted_for
+PASSED tests/test_contract.py::test_unreachable_pair_never_gets_a_made_up_distance
+PASSED tests/test_contract.py::test_path_geometry_follows_travel_direction
+PASSED tests/test_contract.py::test_parallel_edges_draw_the_edge_that_was_measured
+PASSED tests/test_contract.py::test_js_trajectory_has_no_nan_and_reports_no_gaps_for_depot_run
+PASSED tests/test_contract.py::test_js_trajectory_reports_instead_of_teleporting
+24 passed, 3 warnings in 40.88s

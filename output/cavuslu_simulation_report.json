@@ -1,0 +1,130 @@
+{
+  "neighborhood": "ÇAVUŞLU",
+  "slug": "cavuslu",
+  "day": "Pazartesi",
+  "street_count": 1,
+  "baseline": {
+    "name": "Mevcut Belediye Takvimi (Baseline)",
+    "total_distance_km": 0.35,
+    "service_distance_km": 0.35,
+    "deadhead_distance_km": 0.0,
+    "total_duration_hours": 0.1,
+    "total_wait_min": 0.0,
+    "fuel_consumed_l": 0.13,
+    "co2_emission_kg": 0.36,
+    "fuel_cost_tl": 5.94,
+    "total_load_collected_kg": 220.0,
+    "steps": [
+      {
+        "step": 1,
+        "street": "ÇAVUŞLU KÜMEEVLERİ",
+        "time_window": "06:00 - 06:15",
+        "arrival_time": "06:00",
+        "departure_time": "06:06",
+        "transit_dist_m": 0.0,
+        "service_dist_m": 351.5,
+        "cum_dist_km": 0.35,
+        "lat": 39.64871985,
+        "lon": 33.051379850000004,
+        "is_control_target": true,
+        "transit_coords": [
+          [
+            39.6475931,
+            33.0528196
+          ]
+        ],
+        "service_coords": [
+          [
+            39.6475931,
+            33.0528196
+          ],
+          [
+            39.6498466,
+            33.0499401
+          ]
+        ]
+      }
+    ],
+    "path_coordinates": [
+      [
+        39.6475931,
+        33.0528196
+      ],
+      [
+        39.6475931,
+        33.0528196
+      ],
+      [
+        39.6498466,
+        33.0499401
+      ]
+    ]
+  },
+  "optimized": {
+    "name": "ABM / CARP Sabit Giriş-Çıkış Optimize Rota",
+    "total_distance_km": 0.35,
+    "service_distance_km": 0.35,
+    "deadhead_distance_km": 0.0,
+    "total_duration_hours": 0.1,
+    "total_wait_min": 0.0,
+    "fuel_consumed_l": 0.13,
+    "co2_emission_kg": 0.36,
+    "fuel_cost_tl": 5.94,
+    "total_load_collected_kg": 220.0,
+    "steps": [
+      {
+        "step": 1,
+        "street": "ÇAVUŞLU KÜMEEVLERİ",
+        "time_window": "06:00 - 06:15",
+        "arrival_time": "06:00",
+        "departure_time": "06:06",
+        "transit_dist_m": 0.0,
+        "service_dist_m": 351.5,
+        "cum_dist_km": 0.35,
+        "lat": 39.64871985,
+        "lon": 33.051379850000004,
+        "is_control_target": true,
+        "transit_coords": [
+          [
+            39.6475931,
+            33.0528196
+          ]
+        ],
+        "service_coords": [
+          [
+            39.6475931,
+            33.0528196
+          ],
+          [
+            39.6498466,
+            33.0499401
+          ]
+        ]
+      }
+    ],
+    "path_coordinates": [
+      [
+        39.6475931,
+        33.0528196
+      ],
+      [
+        39.6475931,
+        33.0528196
+      ],
+      [
+        39.6498466,
+        33.0499401
+      ]
+    ]
+  },
+  "savings": {
+    "distance_saved_km": 0.0,
+    "distance_saved_pct": 0.0,
+    "deadhead_saved_km": 0.0,
+    "deadhead_saved_pct": 0.0,
+    "duration_saved_hours": 0.0,
+    "fuel_saved_liters": 0.0,
+    "co2_saved_kg": 0.0,
+    "cost_saved_tl": 0.0
+  }
+}

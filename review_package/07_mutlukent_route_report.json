@@ -1,0 +1,1356 @@
+{
+  "neighborhood": "MUTLUKENT",
+  "slug": "mutlukent",
+  "day": "Pazartesi",
+  "street_count": 66,
+  "baseline": {
+    "total_distance_km": 113.97,
+    "deadhead_distance_km": 83.01,
+    "total_duration_hours": 13.01,
+    "fuel_consumed_l": 43.31,
+    "fuel_cost_tl": 1927.31,
+    "co2_emission_kg": 116.07,
+    "steps": [
+      {
+        "step": 1,
+        "street": "ANGORA BULVARI",
+        "lat": 39.89111,
+        "lon": 32.72412,
+        "arrival_time": "05:45",
+        "departure_time": "06:19",
+        "service_dist_m": 2709.2,
+        "transit_dist_m": 0.0
+      },
+      {
+        "step": 2,
+        "street": "CEYHAN SK.",
+        "lat": 39.89523,
+        "lon": 32.72927,
+        "arrival_time": "06:27",
+        "departure_time": "06:32",
+        "service_dist_m": 264.5,
+        "transit_dist_m": 2268.2
+      },
+      {
+        "step": 3,
+        "street": "1970.CADDE(97.SK)",
+        "lat": 39.89994,
+        "lon": 32.71098,
+        "arrival_time": "06:41",
+        "departure_time": "06:45",
+        "service_dist_m": 178.6,
+        "transit_dist_m": 2829.4
+      },
+      {
+        "step": 4,
+        "street": "1972.CADDE(98.SK)",
+        "lat": 39.90148,
+        "lon": 32.71028,
+        "arrival_time": "06:46",
+        "departure_time": "06:52",
+        "service_dist_m": 364.2,
+        "transit_dist_m": 190.6
+      },
+      {
+        "step": 5,
+        "street": "1973.SOKAK(93.SK)",
+        "lat": 39.90196,
+        "lon": 32.70947,
+        "arrival_time": "06:53",
+        "departure_time": "06:58",
+        "service_dist_m": 209.6,
+        "transit_dist_m": 204.9
+      },
+      {
+        "step": 6,
+        "street": "1971.CADDE(96.SK)",
+        "lat": 39.90071,
+        "lon": 32.709,
+        "arrival_time": "06:58",
+        "departure_time": "07:03",
+        "service_dist_m": 281.3,
+        "transit_dist_m": 57.5
+      },
+      {
+        "step": 7,
+        "street": "DUMLUCA SK.",
+        "lat": 39.89629,
+        "lon": 32.72611,
+        "arrival_time": "07:13",
+        "departure_time": "07:21",
+        "service_dist_m": 486.3,
+        "transit_dist_m": 3007.9
+      },
+      {
+        "step": 8,
+        "street": "2050.SOKAK(147.SK)",
+        "lat": 39.89263,
+        "lon": 32.72439,
+        "arrival_time": "07:24",
+        "departure_time": "07:29",
+        "service_dist_m": 205.5,
+        "transit_dist_m": 952.4
+      },
+      {
+        "step": 9,
+        "street": "2010.CADDE",
+        "lat": 39.88886,
+        "lon": 32.71694,
+        "arrival_time": "07:32",
+        "departure_time": "07:38",
+        "service_dist_m": 348.8,
+        "transit_dist_m": 904.8
+      },
+      {
+        "step": 10,
+        "street": "2008.CADDE",
+        "lat": 39.88917,
+        "lon": 32.71808,
+        "arrival_time": "07:38",
+        "departure_time": "07:43",
+        "service_dist_m": 262.6,
+        "transit_dist_m": 141.2
+      },
+      {
+        "step": 11,
+        "street": "2009.SOKAK",
+        "lat": 39.88779,
+        "lon": 32.71722,
+        "arrival_time": "07:44",
+        "departure_time": "07:48",
+        "service_dist_m": 168.6,
+        "transit_dist_m": 262.6
+      },
+      {
+        "step": 12,
+        "street": "1963.CADDE(92.SK)",
+        "lat": 39.89795,
+        "lon": 32.70717,
+        "arrival_time": "07:54",
+        "departure_time": "07:59",
+        "service_dist_m": 239.6,
+        "transit_dist_m": 1835.1
+      },
+      {
+        "step": 13,
+        "street": "PINAR CADDE",
+        "lat": 39.88569,
+        "lon": 32.70991,
+        "arrival_time": "08:07",
+        "departure_time": "08:24",
+        "service_dist_m": 1238.0,
+        "transit_dist_m": 2320.6
+      },
+      {
+        "step": 14,
+        "street": "G\u00d6KIRMAK SK.",
+        "lat": 39.89456,
+        "lon": 32.72329,
+        "arrival_time": "08:30",
+        "departure_time": "08:35",
+        "service_dist_m": 209.2,
+        "transit_dist_m": 1960.4
+      },
+      {
+        "step": 15,
+        "street": "2017.SOKAK",
+        "lat": 39.89228,
+        "lon": 32.71684,
+        "arrival_time": "08:37",
+        "departure_time": "08:51",
+        "service_dist_m": 1011.4,
+        "transit_dist_m": 502.3
+      },
+      {
+        "step": 16,
+        "street": "2052.SOKAK(143.SK)",
+        "lat": 39.89452,
+        "lon": 32.72508,
+        "arrival_time": "08:56",
+        "departure_time": "09:01",
+        "service_dist_m": 185.2,
+        "transit_dist_m": 1682.0
+      },
+      {
+        "step": 17,
+        "street": "1933. CADDE",
+        "lat": 39.89301,
+        "lon": 32.70474,
+        "arrival_time": "09:07",
+        "departure_time": "09:15",
+        "service_dist_m": 541.8,
+        "transit_dist_m": 1915.2
+      },
+      {
+        "step": 18,
+        "street": "DO\u011eAN TA\u015eDELEN BL.(2432.CADDE)",
+        "lat": 39.89248,
+        "lon": 32.70225,
+        "arrival_time": "09:20",
+        "departure_time": "09:57",
+        "service_dist_m": 2856.2,
+        "transit_dist_m": 1438.4
+      },
+      {
+        "step": 19,
+        "street": "1945. CADDE",
+        "lat": 39.89694,
+        "lon": 32.70541,
+        "arrival_time": "10:03",
+        "departure_time": "10:06",
+        "service_dist_m": 109.8,
+        "transit_dist_m": 1829.3
+      },
+      {
+        "step": 20,
+        "street": "1979.CADDE",
+        "lat": 39.89666,
+        "lon": 32.71453,
+        "arrival_time": "10:10",
+        "departure_time": "10:17",
+        "service_dist_m": 394.6,
+        "transit_dist_m": 1221.4
+      },
+      {
+        "step": 21,
+        "street": "1961.CADDE",
+        "lat": 39.89635,
+        "lon": 32.71122,
+        "arrival_time": "10:19",
+        "departure_time": "10:30",
+        "service_dist_m": 763.6,
+        "transit_dist_m": 686.4
+      },
+      {
+        "step": 22,
+        "street": "2051.SOKAK(144.SK)",
+        "lat": 39.89361,
+        "lon": 32.72484,
+        "arrival_time": "10:39",
+        "departure_time": "10:43",
+        "service_dist_m": 199.5,
+        "transit_dist_m": 2514.0
+      },
+      {
+        "step": 23,
+        "street": "2071. CADDE",
+        "lat": 39.89767,
+        "lon": 32.71339,
+        "arrival_time": "10:51",
+        "departure_time": "10:55",
+        "service_dist_m": 142.1,
+        "transit_dist_m": 2475.7
+      },
+      {
+        "step": 24,
+        "street": "1980.CADDE(107.SK)",
+        "lat": 39.89959,
+        "lon": 32.71605,
+        "arrival_time": "10:57",
+        "departure_time": "11:02",
+        "service_dist_m": 291.0,
+        "transit_dist_m": 603.1
+      },
+      {
+        "step": 25,
+        "street": "D\u0130CLE CADDES\u0130",
+        "lat": 39.89529,
+        "lon": 32.72368,
+        "arrival_time": "11:12",
+        "departure_time": "11:25",
+        "service_dist_m": 965.9,
+        "transit_dist_m": 2796.0
+      },
+      {
+        "step": 26,
+        "street": "1978.CADDE(7.CD)",
+        "lat": 39.90286,
+        "lon": 32.71147,
+        "arrival_time": "11:34",
+        "departure_time": "11:42",
+        "service_dist_m": 537.3,
+        "transit_dist_m": 2502.8
+      },
+      {
+        "step": 27,
+        "street": "2024.CADDE(13.CD)",
+        "lat": 39.89239,
+        "lon": 32.71798,
+        "arrival_time": "11:51",
+        "departure_time": "12:00",
+        "service_dist_m": 517.5,
+        "transit_dist_m": 2781.8
+      },
+      {
+        "step": 28,
+        "street": "1966.CADDE",
+        "lat": 39.89904,
+        "lon": 32.71205,
+        "arrival_time": "12:04",
+        "departure_time": "12:13",
+        "service_dist_m": 628.8,
+        "transit_dist_m": 1293.9
+      },
+      {
+        "step": 29,
+        "street": "1921 CADDE",
+        "lat": 39.89207,
+        "lon": 32.7044,
+        "arrival_time": "12:19",
+        "departure_time": "12:27",
+        "service_dist_m": 476.4,
+        "transit_dist_m": 1594.8
+      },
+      {
+        "step": 30,
+        "street": "1929. CADDE",
+        "lat": 39.89179,
+        "lon": 32.70391,
+        "arrival_time": "12:27",
+        "departure_time": "12:31",
+        "service_dist_m": 134.3,
+        "transit_dist_m": 255.2
+      },
+      {
+        "step": 31,
+        "street": "2061. SOKAK",
+        "lat": 39.89779,
+        "lon": 32.71149,
+        "arrival_time": "12:36",
+        "departure_time": "12:39",
+        "service_dist_m": 119.5,
+        "transit_dist_m": 1369.7
+      },
+      {
+        "step": 32,
+        "street": "DALAMAN SK.",
+        "lat": 39.89546,
+        "lon": 32.72418,
+        "arrival_time": "12:47",
+        "departure_time": "12:53",
+        "service_dist_m": 335.5,
+        "transit_dist_m": 2355.8
+      },
+      {
+        "step": 33,
+        "street": "SULTAN SUYU SK.",
+        "lat": 39.8683,
+        "lon": 32.70685,
+        "arrival_time": "13:11",
+        "departure_time": "13:36",
+        "service_dist_m": 1882.8,
+        "transit_dist_m": 5413.0
+      },
+      {
+        "step": 34,
+        "street": "1930. CADDE",
+        "lat": 39.89231,
+        "lon": 32.70337,
+        "arrival_time": "13:42",
+        "departure_time": "13:46",
+        "service_dist_m": 171.5,
+        "transit_dist_m": 2059.5
+      },
+      {
+        "step": 35,
+        "street": "2038.SOKAK(157.SK)",
+        "lat": 39.89287,
+        "lon": 32.71983,
+        "arrival_time": "13:53",
+        "departure_time": "13:58",
+        "service_dist_m": 274.6,
+        "transit_dist_m": 1969.5
+      },
+      {
+        "step": 36,
+        "street": "1942.CADDE",
+        "lat": 39.89321,
+        "lon": 32.71219,
+        "arrival_time": "14:04",
+        "departure_time": "14:18",
+        "service_dist_m": 984.5,
+        "transit_dist_m": 1644.3
+      },
+      {
+        "step": 37,
+        "street": "2032.SOKAK(156.SK)",
+        "lat": 39.89154,
+        "lon": 32.72156,
+        "arrival_time": "14:21",
+        "departure_time": "14:26",
+        "service_dist_m": 243.7,
+        "transit_dist_m": 940.7
+      },
+      {
+        "step": 38,
+        "street": "1914. CADDE",
+        "lat": 39.88784,
+        "lon": 32.70619,
+        "arrival_time": "14:32",
+        "departure_time": "14:37",
+        "service_dist_m": 271.7,
+        "transit_dist_m": 1782.0
+      },
+      {
+        "step": 39,
+        "street": "1920.CADDE",
+        "lat": 39.88978,
+        "lon": 32.7102,
+        "arrival_time": "14:42",
+        "departure_time": "15:06",
+        "service_dist_m": 1834.5,
+        "transit_dist_m": 1444.8
+      },
+      {
+        "step": 40,
+        "street": "2019. CADDE",
+        "lat": 39.89158,
+        "lon": 32.71697,
+        "arrival_time": "15:11",
+        "departure_time": "15:14",
+        "service_dist_m": 127.9,
+        "transit_dist_m": 1546.8
+      },
+      {
+        "step": 41,
+        "street": "2065.SOKAK(60.SK)",
+        "lat": 39.89019,
+        "lon": 32.71172,
+        "arrival_time": "15:16",
+        "departure_time": "15:24",
+        "service_dist_m": 547.2,
+        "transit_dist_m": 390.8
+      },
+      {
+        "step": 42,
+        "street": "1997. SOKAK",
+        "lat": 39.88414,
+        "lon": 32.71261,
+        "arrival_time": "15:27",
+        "departure_time": "15:32",
+        "service_dist_m": 291.1,
+        "transit_dist_m": 686.7
+      },
+      {
+        "step": 43,
+        "street": "1996 SOKAK",
+        "lat": 39.88356,
+        "lon": 32.71207,
+        "arrival_time": "15:32",
+        "departure_time": "15:38",
+        "service_dist_m": 290.8,
+        "transit_dist_m": 35.9
+      },
+      {
+        "step": 44,
+        "street": "2007.CADDE",
+        "lat": 39.88645,
+        "lon": 32.71498,
+        "arrival_time": "15:38",
+        "departure_time": "15:47",
+        "service_dist_m": 542.9,
+        "transit_dist_m": 123.8
+      },
+      {
+        "step": 45,
+        "street": "1935. CADDE",
+        "lat": 39.88977,
+        "lon": 32.70848,
+        "arrival_time": "15:50",
+        "departure_time": "15:55",
+        "service_dist_m": 208.1,
+        "transit_dist_m": 1182.1
+      },
+      {
+        "step": 46,
+        "street": "2015. CADDE",
+        "lat": 39.88647,
+        "lon": 32.7158,
+        "arrival_time": "15:59",
+        "departure_time": "16:03",
+        "service_dist_m": 131.1,
+        "transit_dist_m": 1282.0
+      },
+      {
+        "step": 47,
+        "street": "2016. CADDE",
+        "lat": 39.88514,
+        "lon": 32.7142,
+        "arrival_time": "16:04",
+        "departure_time": "16:08",
+        "service_dist_m": 166.9,
+        "transit_dist_m": 234.2
+      },
+      {
+        "step": 48,
+        "street": "2056.SOKAK(150.SK)",
+        "lat": 39.89337,
+        "lon": 32.72246,
+        "arrival_time": "16:12",
+        "departure_time": "16:18",
+        "service_dist_m": 344.6,
+        "transit_dist_m": 1327.6
+      },
+      {
+        "step": 49,
+        "street": "2037.CADDE(12.CD.PLANLAMACILAR)",
+        "lat": 39.89253,
+        "lon": 32.7218,
+        "arrival_time": "16:20",
+        "departure_time": "16:27",
+        "service_dist_m": 426.0,
+        "transit_dist_m": 463.3
+      },
+      {
+        "step": 50,
+        "street": "2609. SOKAK",
+        "lat": 39.88303,
+        "lon": 32.71114,
+        "arrival_time": "16:32",
+        "departure_time": "16:36",
+        "service_dist_m": 214.7,
+        "transit_dist_m": 1401.1
+      },
+      {
+        "step": 51,
+        "street": "1941. CADDE",
+        "lat": 39.89424,
+        "lon": 32.70839,
+        "arrival_time": "16:41",
+        "departure_time": "16:47",
+        "service_dist_m": 333.0,
+        "transit_dist_m": 1442.3
+      },
+      {
+        "step": 52,
+        "street": "2073.SOKAK(93.SK)",
+        "lat": 39.89897,
+        "lon": 32.70743,
+        "arrival_time": "16:50",
+        "departure_time": "16:56",
+        "service_dist_m": 336.8,
+        "transit_dist_m": 853.5
+      },
+      {
+        "step": 53,
+        "street": "1936. CADDE",
+        "lat": 39.89215,
+        "lon": 32.70871,
+        "arrival_time": "17:00",
+        "departure_time": "17:07",
+        "service_dist_m": 388.2,
+        "transit_dist_m": 1279.7
+      },
+      {
+        "step": 54,
+        "street": "1986.CADDE(78.SK)",
+        "lat": 39.89487,
+        "lon": 32.71491,
+        "arrival_time": "17:09",
+        "departure_time": "17:13",
+        "service_dist_m": 208.7,
+        "transit_dist_m": 591.3
+      },
+      {
+        "step": 55,
+        "street": "1920/1. SOKAK MAK-\u0130\u015e",
+        "lat": 39.89116,
+        "lon": 32.70963,
+        "arrival_time": "17:16",
+        "departure_time": "17:19",
+        "service_dist_m": 71.4,
+        "transit_dist_m": 783.6
+      },
+      {
+        "step": 56,
+        "street": "2044.SOKAK(130.SK.ALTIN\u015eEH\u0130R)",
+        "lat": 39.89468,
+        "lon": 32.71819,
+        "arrival_time": "17:22",
+        "departure_time": "17:28",
+        "service_dist_m": 284.1,
+        "transit_dist_m": 1155.9
+      },
+      {
+        "step": 57,
+        "street": "1964.CADDE(91.SK)",
+        "lat": 39.8988,
+        "lon": 32.70832,
+        "arrival_time": "17:36",
+        "departure_time": "17:43",
+        "service_dist_m": 391.3,
+        "transit_dist_m": 2561.1
+      },
+      {
+        "step": 58,
+        "street": "1943. CADDE",
+        "lat": 39.89468,
+        "lon": 32.70567,
+        "arrival_time": "17:44",
+        "departure_time": "17:54",
+        "service_dist_m": 621.4,
+        "transit_dist_m": 285.0
+      },
+      {
+        "step": 59,
+        "street": "1913.SOKAK",
+        "lat": 39.8881,
+        "lon": 32.70717,
+        "arrival_time": "17:57",
+        "departure_time": "18:02",
+        "service_dist_m": 260.5,
+        "transit_dist_m": 1148.6
+      },
+      {
+        "step": 60,
+        "street": "1934. CADDE",
+        "lat": 39.89004,
+        "lon": 32.70739,
+        "arrival_time": "18:04",
+        "departure_time": "18:08",
+        "service_dist_m": 172.4,
+        "transit_dist_m": 345.4
+      },
+      {
+        "step": 61,
+        "street": "1919.SOKAK",
+        "lat": 39.88915,
+        "lon": 32.7052,
+        "arrival_time": "18:09",
+        "departure_time": "18:14",
+        "service_dist_m": 217.0,
+        "transit_dist_m": 406.5
+      },
+      {
+        "step": 62,
+        "street": "A\u011eA\u00c7 SEVEN SK.",
+        "lat": 39.88794,
+        "lon": 32.70308,
+        "arrival_time": "18:14",
+        "departure_time": "18:21",
+        "service_dist_m": 372.0,
+        "transit_dist_m": 195.8
+      },
+      {
+        "step": 63,
+        "street": "1924.SOKAK",
+        "lat": 39.89032,
+        "lon": 32.70285,
+        "arrival_time": "18:21",
+        "departure_time": "18:26",
+        "service_dist_m": 245.9,
+        "transit_dist_m": 204.0
+      },
+      {
+        "step": 64,
+        "street": "1922. CADDE",
+        "lat": 39.88946,
+        "lon": 32.7025,
+        "arrival_time": "18:27",
+        "departure_time": "18:31",
+        "service_dist_m": 156.4,
+        "transit_dist_m": 85.4
+      },
+      {
+        "step": 65,
+        "street": "1927. CADDE",
+        "lat": 39.89145,
+        "lon": 32.7033,
+        "arrival_time": "18:32",
+        "departure_time": "18:38",
+        "service_dist_m": 378.4,
+        "transit_dist_m": 340.4
+      },
+      {
+        "step": 66,
+        "street": "1918.SOKAK",
+        "lat": 39.88846,
+        "lon": 32.70438,
+        "arrival_time": "18:40",
+        "departure_time": "18:45",
+        "service_dist_m": 199.2,
+        "transit_dist_m": 647.0
+      }
+    ]
+  },
+  "optimized": {
+    "total_distance_km": 50.59,
+    "deadhead_distance_km": 19.63,
+    "total_duration_hours": 9.48,
+    "fuel_consumed_l": 19.23,
+    "fuel_cost_tl": 855.56,
+    "co2_emission_kg": 51.53,
+    "steps": [
+      {
+        "step": 1,
+        "street": "ANGORA BULVARI",
+        "lat": 39.89111,
+        "lon": 32.72412,
+        "arrival_time": "05:45",
+        "departure_time": "06:19",
+        "service_dist_m": 2709.2,
+        "transit_dist_m": 0.0
+      },
+      {
+        "step": 2,
+        "street": "2609. SOKAK",
+        "lat": 39.88303,
+        "lon": 32.71114,
+        "arrival_time": "06:20",
+        "departure_time": "06:24",
+        "service_dist_m": 214.7,
+        "transit_dist_m": 151.0
+      },
+      {
+        "step": 3,
+        "street": "2007.CADDE",
+        "lat": 39.88645,
+        "lon": 32.71498,
+        "arrival_time": "06:25",
+        "departure_time": "06:33",
+        "service_dist_m": 542.9,
+        "transit_dist_m": 188.3
+      },
+      {
+        "step": 4,
+        "street": "2009.SOKAK",
+        "lat": 39.88779,
+        "lon": 32.71722,
+        "arrival_time": "06:33",
+        "departure_time": "06:37",
+        "service_dist_m": 168.6,
+        "transit_dist_m": 32.4
+      },
+      {
+        "step": 5,
+        "street": "2010.CADDE",
+        "lat": 39.88886,
+        "lon": 32.71694,
+        "arrival_time": "06:39",
+        "departure_time": "06:45",
+        "service_dist_m": 348.8,
+        "transit_dist_m": 376.3
+      },
+      {
+        "step": 6,
+        "street": "2008.CADDE",
+        "lat": 39.88917,
+        "lon": 32.71808,
+        "arrival_time": "06:45",
+        "departure_time": "06:50",
+        "service_dist_m": 262.6,
+        "transit_dist_m": 141.2
+      },
+      {
+        "step": 7,
+        "street": "1920.CADDE",
+        "lat": 39.88978,
+        "lon": 32.7102,
+        "arrival_time": "06:51",
+        "departure_time": "07:15",
+        "service_dist_m": 1834.5,
+        "transit_dist_m": 270.0
+      },
+      {
+        "step": 8,
+        "street": "1924.SOKAK",
+        "lat": 39.89032,
+        "lon": 32.70285,
+        "arrival_time": "07:16",
+        "departure_time": "07:21",
+        "service_dist_m": 245.9,
+        "transit_dist_m": 296.3
+      },
+      {
+        "step": 9,
+        "street": "1922. CADDE",
+        "lat": 39.88946,
+        "lon": 32.7025,
+        "arrival_time": "07:22",
+        "departure_time": "07:25",
+        "service_dist_m": 156.4,
+        "transit_dist_m": 85.4
+      },
+      {
+        "step": 10,
+        "street": "1919.SOKAK",
+        "lat": 39.88915,
+        "lon": 32.7052,
+        "arrival_time": "07:26",
+        "departure_time": "07:30",
+        "service_dist_m": 217.0,
+        "transit_dist_m": 106.2
+      },
+      {
+        "step": 11,
+        "street": "1913.SOKAK",
+        "lat": 39.8881,
+        "lon": 32.70717,
+        "arrival_time": "07:31",
+        "departure_time": "07:37",
+        "service_dist_m": 260.5,
+        "transit_dist_m": 314.2
+      },
+      {
+        "step": 12,
+        "street": "1914. CADDE",
+        "lat": 39.88784,
+        "lon": 32.70619,
+        "arrival_time": "07:37",
+        "departure_time": "07:42",
+        "service_dist_m": 271.7,
+        "transit_dist_m": 142.2
+      },
+      {
+        "step": 13,
+        "street": "1933. CADDE",
+        "lat": 39.89301,
+        "lon": 32.70474,
+        "arrival_time": "07:43",
+        "departure_time": "07:52",
+        "service_dist_m": 541.8,
+        "transit_dist_m": 215.9
+      },
+      {
+        "step": 14,
+        "street": "1945. CADDE",
+        "lat": 39.89694,
+        "lon": 32.70541,
+        "arrival_time": "07:53",
+        "departure_time": "07:56",
+        "service_dist_m": 109.8,
+        "transit_dist_m": 411.4
+      },
+      {
+        "step": 15,
+        "street": "1963.CADDE(92.SK)",
+        "lat": 39.89795,
+        "lon": 32.70717,
+        "arrival_time": "07:57",
+        "departure_time": "08:02",
+        "service_dist_m": 239.6,
+        "transit_dist_m": 200.2
+      },
+      {
+        "step": 16,
+        "street": "2073.SOKAK(93.SK)",
+        "lat": 39.89897,
+        "lon": 32.70743,
+        "arrival_time": "08:03",
+        "departure_time": "08:09",
+        "service_dist_m": 336.8,
+        "transit_dist_m": 261.9
+      },
+      {
+        "step": 17,
+        "street": "1964.CADDE(91.SK)",
+        "lat": 39.8988,
+        "lon": 32.70832,
+        "arrival_time": "08:09",
+        "departure_time": "08:16",
+        "service_dist_m": 391.3,
+        "transit_dist_m": 173.6
+      },
+      {
+        "step": 18,
+        "street": "2061. SOKAK",
+        "lat": 39.89779,
+        "lon": 32.71149,
+        "arrival_time": "08:17",
+        "departure_time": "08:21",
+        "service_dist_m": 119.5,
+        "transit_dist_m": 341.8
+      },
+      {
+        "step": 19,
+        "street": "1970.CADDE(97.SK)",
+        "lat": 39.89994,
+        "lon": 32.71098,
+        "arrival_time": "08:22",
+        "departure_time": "08:26",
+        "service_dist_m": 178.6,
+        "transit_dist_m": 344.4
+      },
+      {
+        "step": 20,
+        "street": "1972.CADDE(98.SK)",
+        "lat": 39.90148,
+        "lon": 32.71028,
+        "arrival_time": "08:26",
+        "departure_time": "08:33",
+        "service_dist_m": 364.2,
+        "transit_dist_m": 190.6
+      },
+      {
+        "step": 21,
+        "street": "1973.SOKAK(93.SK)",
+        "lat": 39.90196,
+        "lon": 32.70947,
+        "arrival_time": "08:34",
+        "departure_time": "08:38",
+        "service_dist_m": 209.6,
+        "transit_dist_m": 204.9
+      },
+      {
+        "step": 22,
+        "street": "1971.CADDE(96.SK)",
+        "lat": 39.90071,
+        "lon": 32.709,
+        "arrival_time": "08:38",
+        "departure_time": "08:44",
+        "service_dist_m": 281.3,
+        "transit_dist_m": 57.5
+      },
+      {
+        "step": 23,
+        "street": "1966.CADDE",
+        "lat": 39.89904,
+        "lon": 32.71205,
+        "arrival_time": "08:45",
+        "departure_time": "08:55",
+        "service_dist_m": 628.8,
+        "transit_dist_m": 520.4
+      },
+      {
+        "step": 24,
+        "street": "1980.CADDE(107.SK)",
+        "lat": 39.89959,
+        "lon": 32.71605,
+        "arrival_time": "08:56",
+        "departure_time": "09:01",
+        "service_dist_m": 291.0,
+        "transit_dist_m": 304.4
+      },
+      {
+        "step": 25,
+        "street": "1979.CADDE",
+        "lat": 39.89666,
+        "lon": 32.71453,
+        "arrival_time": "09:01",
+        "departure_time": "09:08",
+        "service_dist_m": 394.6,
+        "transit_dist_m": 13.7
+      },
+      {
+        "step": 26,
+        "street": "1986.CADDE(78.SK)",
+        "lat": 39.89487,
+        "lon": 32.71491,
+        "arrival_time": "09:09",
+        "departure_time": "09:14",
+        "service_dist_m": 208.7,
+        "transit_dist_m": 325.2
+      },
+      {
+        "step": 27,
+        "street": "1942.CADDE",
+        "lat": 39.89321,
+        "lon": 32.71219,
+        "arrival_time": "09:14",
+        "departure_time": "09:28",
+        "service_dist_m": 984.5,
+        "transit_dist_m": 103.1
+      },
+      {
+        "step": 28,
+        "street": "2019. CADDE",
+        "lat": 39.89158,
+        "lon": 32.71697,
+        "arrival_time": "09:29",
+        "departure_time": "09:33",
+        "service_dist_m": 127.9,
+        "transit_dist_m": 343.8
+      },
+      {
+        "step": 29,
+        "street": "2044.SOKAK(130.SK.ALTIN\u015eEH\u0130R)",
+        "lat": 39.89468,
+        "lon": 32.71819,
+        "arrival_time": "09:34",
+        "departure_time": "09:39",
+        "service_dist_m": 284.1,
+        "transit_dist_m": 317.9
+      },
+      {
+        "step": 30,
+        "street": "2037.CADDE(12.CD.PLANLAMACILAR)",
+        "lat": 39.89253,
+        "lon": 32.7218,
+        "arrival_time": "09:40",
+        "departure_time": "09:47",
+        "service_dist_m": 426.0,
+        "transit_dist_m": 176.7
+      },
+      {
+        "step": 31,
+        "street": "2032.SOKAK(156.SK)",
+        "lat": 39.89154,
+        "lon": 32.72156,
+        "arrival_time": "09:47",
+        "departure_time": "09:52",
+        "service_dist_m": 243.7,
+        "transit_dist_m": 162.2
+      },
+      {
+        "step": 32,
+        "street": "2038.SOKAK(157.SK)",
+        "lat": 39.89287,
+        "lon": 32.71983,
+        "arrival_time": "09:53",
+        "departure_time": "09:59",
+        "service_dist_m": 274.6,
+        "transit_dist_m": 311.4
+      },
+      {
+        "step": 33,
+        "street": "2056.SOKAK(150.SK)",
+        "lat": 39.89337,
+        "lon": 32.72246,
+        "arrival_time": "09:59",
+        "departure_time": "10:06",
+        "service_dist_m": 344.6,
+        "transit_dist_m": 251.4
+      },
+      {
+        "step": 34,
+        "street": "2050.SOKAK(147.SK)",
+        "lat": 39.89263,
+        "lon": 32.72439,
+        "arrival_time": "10:06",
+        "departure_time": "10:10",
+        "service_dist_m": 205.5,
+        "transit_dist_m": 13.7
+      },
+      {
+        "step": 35,
+        "street": "CEYHAN SK.",
+        "lat": 39.89523,
+        "lon": 32.72927,
+        "arrival_time": "10:12",
+        "departure_time": "10:17",
+        "service_dist_m": 264.5,
+        "transit_dist_m": 464.7
+      },
+      {
+        "step": 36,
+        "street": "DUMLUCA SK.",
+        "lat": 39.89629,
+        "lon": 32.72611,
+        "arrival_time": "10:17",
+        "departure_time": "10:25",
+        "service_dist_m": 486.3,
+        "transit_dist_m": 0.0
+      },
+      {
+        "step": 37,
+        "street": "2052.SOKAK(143.SK)",
+        "lat": 39.89452,
+        "lon": 32.72508,
+        "arrival_time": "10:27",
+        "departure_time": "10:31",
+        "service_dist_m": 185.2,
+        "transit_dist_m": 590.9
+      },
+      {
+        "step": 38,
+        "street": "2051.SOKAK(144.SK)",
+        "lat": 39.89361,
+        "lon": 32.72484,
+        "arrival_time": "10:32",
+        "departure_time": "10:36",
+        "service_dist_m": 199.5,
+        "transit_dist_m": 239.4
+      },
+      {
+        "step": 39,
+        "street": "G\u00d6KIRMAK SK.",
+        "lat": 39.89456,
+        "lon": 32.72329,
+        "arrival_time": "10:36",
+        "departure_time": "10:40",
+        "service_dist_m": 209.2,
+        "transit_dist_m": 0.0
+      },
+      {
+        "step": 40,
+        "street": "DALAMAN SK.",
+        "lat": 39.89546,
+        "lon": 32.72418,
+        "arrival_time": "10:41",
+        "departure_time": "10:47",
+        "service_dist_m": 335.5,
+        "transit_dist_m": 101.3
+      },
+      {
+        "step": 41,
+        "street": "D\u0130CLE CADDES\u0130",
+        "lat": 39.89529,
+        "lon": 32.72368,
+        "arrival_time": "10:48",
+        "departure_time": "11:02",
+        "service_dist_m": 965.9,
+        "transit_dist_m": 417.4
+      },
+      {
+        "step": 42,
+        "street": "2024.CADDE(13.CD)",
+        "lat": 39.89239,
+        "lon": 32.71798,
+        "arrival_time": "11:03",
+        "departure_time": "11:11",
+        "service_dist_m": 517.5,
+        "transit_dist_m": 213.7
+      },
+      {
+        "step": 43,
+        "street": "2017.SOKAK",
+        "lat": 39.89228,
+        "lon": 32.71684,
+        "arrival_time": "11:12",
+        "departure_time": "11:26",
+        "service_dist_m": 1011.4,
+        "transit_dist_m": 454.1
+      },
+      {
+        "step": 44,
+        "street": "2015. CADDE",
+        "lat": 39.88647,
+        "lon": 32.7158,
+        "arrival_time": "11:27",
+        "departure_time": "11:30",
+        "service_dist_m": 131.1,
+        "transit_dist_m": 65.6
+      },
+      {
+        "step": 45,
+        "street": "2016. CADDE",
+        "lat": 39.88514,
+        "lon": 32.7142,
+        "arrival_time": "11:31",
+        "departure_time": "11:35",
+        "service_dist_m": 166.9,
+        "transit_dist_m": 234.2
+      },
+      {
+        "step": 46,
+        "street": "1996 SOKAK",
+        "lat": 39.88356,
+        "lon": 32.71207,
+        "arrival_time": "11:36",
+        "departure_time": "11:41",
+        "service_dist_m": 290.8,
+        "transit_dist_m": 268.8
+      },
+      {
+        "step": 47,
+        "street": "1997. SOKAK",
+        "lat": 39.88414,
+        "lon": 32.71261,
+        "arrival_time": "11:41",
+        "departure_time": "11:47",
+        "service_dist_m": 291.1,
+        "transit_dist_m": 0.0
+      },
+      {
+        "step": 48,
+        "street": "PINAR CADDE",
+        "lat": 39.88569,
+        "lon": 32.70991,
+        "arrival_time": "11:48",
+        "departure_time": "12:05",
+        "service_dist_m": 1238.0,
+        "transit_dist_m": 274.3
+      },
+      {
+        "step": 49,
+        "street": "1927. CADDE",
+        "lat": 39.89145,
+        "lon": 32.7033,
+        "arrival_time": "12:05",
+        "departure_time": "12:11",
+        "service_dist_m": 378.4,
+        "transit_dist_m": 85.2
+      },
+      {
+        "step": 50,
+        "street": "1930. CADDE",
+        "lat": 39.89231,
+        "lon": 32.70337,
+        "arrival_time": "12:12",
+        "departure_time": "12:16",
+        "service_dist_m": 171.5,
+        "transit_dist_m": 79.7
+      },
+      {
+        "step": 51,
+        "street": "1929. CADDE",
+        "lat": 39.89179,
+        "lon": 32.70391,
+        "arrival_time": "12:16",
+        "departure_time": "12:20",
+        "service_dist_m": 134.3,
+        "transit_dist_m": 58.9
+      },
+      {
+        "step": 52,
+        "street": "1921 CADDE",
+        "lat": 39.89207,
+        "lon": 32.7044,
+        "arrival_time": "12:21",
+        "departure_time": "12:28",
+        "service_dist_m": 476.4,
+        "transit_dist_m": 293.8
+      },
+      {
+        "step": 53,
+        "street": "1934. CADDE",
+        "lat": 39.89004,
+        "lon": 32.70739,
+        "arrival_time": "12:29",
+        "departure_time": "12:33",
+        "service_dist_m": 172.4,
+        "transit_dist_m": 85.0
+      },
+      {
+        "step": 54,
+        "street": "1935. CADDE",
+        "lat": 39.88977,
+        "lon": 32.70848,
+        "arrival_time": "12:33",
+        "departure_time": "12:37",
+        "service_dist_m": 208.1,
+        "transit_dist_m": 93.2
+      },
+      {
+        "step": 55,
+        "street": "1920/1. SOKAK MAK-\u0130\u015e",
+        "lat": 39.89116,
+        "lon": 32.70963,
+        "arrival_time": "12:38",
+        "departure_time": "12:41",
+        "service_dist_m": 71.4,
+        "transit_dist_m": 105.4
+      },
+      {
+        "step": 56,
+        "street": "2065.SOKAK(60.SK)",
+        "lat": 39.89019,
+        "lon": 32.71172,
+        "arrival_time": "12:42",
+        "departure_time": "12:51",
+        "service_dist_m": 547.2,
+        "transit_dist_m": 460.5
+      },
+      {
+        "step": 57,
+        "street": "1936. CADDE",
+        "lat": 39.89215,
+        "lon": 32.70871,
+        "arrival_time": "12:51",
+        "departure_time": "12:58",
+        "service_dist_m": 388.2,
+        "transit_dist_m": 77.4
+      },
+      {
+        "step": 58,
+        "street": "1941. CADDE",
+        "lat": 39.89424,
+        "lon": 32.70839,
+        "arrival_time": "12:59",
+        "departure_time": "13:05",
+        "service_dist_m": 333.0,
+        "transit_dist_m": 407.5
+      },
+      {
+        "step": 59,
+        "street": "1943. CADDE",
+        "lat": 39.89468,
+        "lon": 32.70567,
+        "arrival_time": "13:06",
+        "departure_time": "13:16",
+        "service_dist_m": 621.4,
+        "transit_dist_m": 314.2
+      },
+      {
+        "step": 60,
+        "street": "1961.CADDE",
+        "lat": 39.89635,
+        "lon": 32.71122,
+        "arrival_time": "13:17",
+        "departure_time": "13:28",
+        "service_dist_m": 763.6,
+        "transit_dist_m": 534.2
+      },
+      {
+        "step": 61,
+        "street": "2071. CADDE",
+        "lat": 39.89767,
+        "lon": 32.71339,
+        "arrival_time": "13:30",
+        "departure_time": "13:33",
+        "service_dist_m": 142.1,
+        "transit_dist_m": 315.6
+      },
+      {
+        "step": 62,
+        "street": "1978.CADDE(7.CD)",
+        "lat": 39.90286,
+        "lon": 32.71147,
+        "arrival_time": "13:34",
+        "departure_time": "13:43",
+        "service_dist_m": 537.3,
+        "transit_dist_m": 327.0
+      },
+      {
+        "step": 63,
+        "street": "DO\u011eAN TA\u015eDELEN BL.(2432.CADDE)",
+        "lat": 39.89248,
+        "lon": 32.70225,
+        "arrival_time": "13:43",
+        "departure_time": "14:20",
+        "service_dist_m": 2856.2,
+        "transit_dist_m": 165.2
+      },
+      {
+        "step": 64,
+        "street": "SULTAN SUYU SK.",
+        "lat": 39.8683,
+        "lon": 32.70685,
+        "arrival_time": "14:32",
+        "departure_time": "14:57",
+        "service_dist_m": 1882.8,
+        "transit_dist_m": 3709.0
+      },
+      {
+        "step": 65,
+        "street": "A\u011eA\u00c7 SEVEN SK.",
+        "lat": 39.88794,
+        "lon": 32.70308,
+        "arrival_time": "15:02",
+        "departure_time": "15:08",
+        "service_dist_m": 372.0,
+        "transit_dist_m": 1633.4
+      },
+      {
+        "step": 66,
+        "street": "1918.SOKAK",
+        "lat": 39.88846,
+        "lon": 32.70438,
+        "arrival_time": "15:09",
+        "departure_time": "15:14",
+        "service_dist_m": 199.2,
+        "transit_dist_m": 208.0
+      }
+    ]
+  },
+  "savings": {
+    "distance_saved_km": 63.38,
+    "distance_saved_pct": 55.6,
+    "deadhead_saved_km": 63.38,
+    "deadhead_saved_pct": 76.4,
+    "duration_saved_hours": 3.53,
+    "fuel_saved_liters": 24.08,
+    "co2_saved_kg": 64.54,
+    "cost_saved_tl": 1071.75
+  }
+}

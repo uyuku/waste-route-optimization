@@ -1,0 +1,86 @@
+--- a/src/simulation/neighborhood_pipeline.py	2026-09-24 10:28:20.203500774 +0000
++++ b/src/simulation/neighborhood_pipeline.py	2026-09-24 10:30:33.451919560 +0000
+@@ -452,7 +452,7 @@
+             self.match_stats["undirected_fallback_used"] += 1
+             return path, dist, True
+         except Exception:
+-            return [u, v], 150.0, True
++            return [u, v], float("inf"), True
+ 
+     def _find_osm_edges(self, csv_name: str) -> List[Any]:
+         raw = csv_name.upper()
+@@ -538,7 +538,7 @@
+             return val
+ 
+         m_df["time_val"] = m_df["baslama_saati"].apply(parse_time)
+-        shift_df = m_df.sort_values("time_val").reset_index(drop=True)
++        shift_df = m_df.sort_values("time_val", kind="mergesort").reset_index(drop=True)
+ 
+         self.streets = []
+         seen_streets = set()
+@@ -620,17 +620,28 @@
+                 "direction_forced_undirected": forced_undirected
+             })
+ 
+-    def _get_path_coords(self, path_nodes: List[int]) -> List[Tuple[float, float]]:
++    def _get_path_coords(self, path_nodes):
++        from shapely.geometry import LineString
+         coords = []
+         for i in range(len(path_nodes) - 1):
+-            u, v = path_nodes[i], path_nodes[i+1]
+-            edge_data = self.G.get_edge_data(u, v) or self.G.get_edge_data(v, u)
+-            if edge_data and 0 in edge_data and "geometry" in edge_data[0]:
+-                xs, ys = edge_data[0]["geometry"].xy
+-                coords.extend(list(zip(ys, xs)))
++            u, v = path_nodes[i], path_nodes[i + 1]
++            pts = None
++            fwd = self.G.get_edge_data(u, v)
++            if fwd:
++                k = min(fwd, key=lambda kk: fwd[kk].get("length", float("inf")))
++                g = fwd[k].get("geometry")
++                if g is not None:
++                    xs, ys = g.xy; pts = list(zip(ys, xs))
+             else:
+-                coords.append((float(self.G.nodes[u]["y"]), float(self.G.nodes[u]["x"])))
+-                coords.append((float(self.G.nodes[v]["y"]), float(self.G.nodes[v]["x"])))
++                bwd = self.G.get_edge_data(v, u)
++                if bwd:
++                    k = min(bwd, key=lambda kk: bwd[kk].get("length", float("inf")))
++                    g = bwd[k].get("geometry")
++                    if g is not None:
++                        xs, ys = g.xy; pts = list(zip(ys, xs))[::-1]
++            if pts is None:
++                pts = [(float(self.G.nodes[u]["y"]), float(self.G.nodes[u]["x"])), (float(self.G.nodes[v]["y"]), float(self.G.nodes[v]["x"]))]
++            coords.extend(pts)
+         if not coords and path_nodes:
+             coords.append((float(self.G.nodes[path_nodes[0]]["y"]), float(self.G.nodes[path_nodes[0]]["x"])))
+         return coords
+@@ -675,6 +686,10 @@
+                         "transit_dist_m": round(to_depot_dist, 1),
+                         "load_before_kg": round(load_since_depot_kg, 1),
+                         "departure_time": f"{int(current_time_min // 60) % 24:02d}:{int(current_time_min % 60):02d}",
++                        "transit_coords": to_depot_coords,
++                        "service_coords": [],
++                        "lat": float(self.G.nodes[self.depot_node]["y"]),
++                        "lon": float(self.G.nodes[self.depot_node]["x"]),
+                     })
+                     depot_trips += 1
+                     curr_node = self.depot_node
+@@ -810,6 +825,17 @@
+             transit_cb = routing.RegisterTransitCallback(dist_cb)
+             routing.SetArcCostEvaluatorOfAllVehicles(transit_cb)
+ 
++            svc_min = [self.streets[i]["service_dist_m"] / 1000.0 * SERVICE_TIME_PER_KM_MIN + 2.0 for i in range(N)]
++            def time_cb(from_idx, to_idx):
++                a, b = manager.IndexToNode(from_idx), manager.IndexToNode(to_idx)
++                return int(round(svc_min[a] + dist_mat[a][b] / 1000.0 / AVG_SPEED_KMH * 60.0))
++            t_cb = routing.RegisterTransitCallback(time_cb)
++            routing.AddDimension(t_cb, 600, 3000, False, "Time")
++            td = routing.GetDimensionOrDie("Time")
++            for j in range(N):
++                lo, hi = int(self.streets[j]["start_min"]), int(self.streets[j]["end_min"])
++                idx = routing.Start(0) if j == start_idx else (routing.End(0) if j == end_idx else manager.NodeToIndex(j))
++                td.CumulVar(idx).SetRange(lo, hi)
+             search_params = pywrapcp.DefaultRoutingSearchParameters()
+             search_params.first_solution_strategy = routing_enums_pb2.FirstSolutionStrategy.PATH_CHEAPEST_ARC
+             search_params.local_search_metaheuristic = routing_enums_pb2.LocalSearchMetaheuristic.GUIDED_LOCAL_SEARCH

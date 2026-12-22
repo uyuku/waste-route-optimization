@@ -1,0 +1,1767 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Çankaya Belediyesi • Atık Toplama Operasyon ve Rota Merkezi (124 Mahalle)</title>
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <style>
+        :root {
+            --camo-bg: #141311;
+            --camo-surface: #1c1b18;
+            --camo-surface-2: #24231f;
+            --camo-surface-elevated: #2d2b26;
+            --camo-border: #36342e;
+            --camo-border-subtle: #292823;
+            --camo-green: #8ca67a;
+            --camo-green-glow: rgba(140, 166, 122, 0.25);
+            --camo-coral: #c87d69;
+            --camo-coral-glow: rgba(200, 125, 105, 0.25);
+            --camo-sand: #d4a373;
+            --camo-sand-glow: rgba(212, 163, 115, 0.25);
+            --camo-text: #eae8e1;
+            --camo-text-muted: #9c9990;
+            --camo-text-dim: #716f67;
+            --sidebar-width: 380px;
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        body, html {
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+            background-color: var(--camo-bg);
+            color: var(--camo-text);
+            -webkit-font-smoothing: antialiased;
+        }
+
+        .app-container {
+            display: flex;
+            flex-direction: column;
+            width: 100vw;
+            height: 100vh;
+        }
+
+        .app-header {
+            height: 58px;
+            background-color: var(--camo-surface);
+            border-bottom: 1px solid var(--camo-border);
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 0 16px;
+            z-index: 1000;
+            gap: 16px;
+            flex-shrink: 0;
+        }
+
+        .brand-section {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            min-width: 280px;
+        }
+
+        .brand-icon {
+            width: 32px;
+            height: 32px;
+            border-radius: 8px;
+            background: var(--camo-surface-2);
+            border: 1px solid var(--camo-border);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: var(--camo-green);
+        }
+
+        .brand-titles h1 {
+            font-size: 13px;
+            font-weight: 800;
+            letter-spacing: 0.5px;
+            color: var(--camo-text);
+        }
+
+        .brand-titles p {
+            font-size: 10px;
+            color: var(--camo-text-muted);
+            font-weight: 500;
+        }
+
+        .header-kpi-bar {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            flex-wrap: nowrap;
+            overflow-x: auto;
+        }
+
+        .kpi-pill {
+            background: var(--camo-surface-2);
+            border: 1px solid var(--camo-border);
+            padding: 4px 10px;
+            border-radius: 6px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            min-width: 95px;
+        }
+
+        .kpi-pill-val {
+            font-size: 13px;
+            font-weight: 800;
+            font-variant-numeric: tabular-nums;
+        }
+
+        .kpi-pill-lbl {
+            font-size: 8.5px;
+            text-transform: uppercase;
+            letter-spacing: 0.4px;
+            color: var(--camo-text-muted);
+        }
+
+        .header-actions {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .mode-toggle-group {
+            display: flex;
+            background: var(--camo-surface-2);
+            border: 1px solid var(--camo-border);
+            border-radius: 6px;
+            padding: 2px;
+        }
+
+        .mode-btn {
+            background: transparent;
+            border: none;
+            color: var(--camo-text-muted);
+            padding: 5px 12px;
+            font-size: 11px;
+            font-weight: 600;
+            border-radius: 4px;
+            cursor: pointer;
+            transition: all 0.15s;
+        }
+
+        .mode-btn.active {
+            background: var(--camo-green);
+            color: #121611;
+        }
+
+        .app-main {
+            display: flex;
+            flex: 1;
+            height: calc(100vh - 58px);
+            position: relative;
+            overflow: hidden;
+        }
+
+        .sidebar {
+            width: var(--sidebar-width);
+            background-color: var(--camo-surface);
+            border-right: 1px solid var(--camo-border);
+            display: flex;
+            flex-direction: column;
+            z-index: 500;
+            flex-shrink: 0;
+            box-shadow: 2px 0 12px rgba(0, 0, 0, 0.4);
+        }
+
+        .sidebar-search-box {
+            padding: 12px 14px;
+            border-bottom: 1px solid var(--camo-border-subtle);
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+        }
+
+        .search-input-wrap {
+            position: relative;
+            display: flex;
+            align-items: center;
+        }
+
+        .search-input-wrap svg {
+            position: absolute;
+            left: 10px;
+            color: var(--camo-text-dim);
+            pointer-events: none;
+        }
+
+        .search-input {
+            width: 100%;
+            background: var(--camo-surface-2);
+            border: 1px solid var(--camo-border);
+            border-radius: 6px;
+            padding: 7px 10px 7px 32px;
+            font-size: 12px;
+            color: var(--camo-text);
+            outline: none;
+            transition: border-color 0.15s;
+        }
+
+        .search-input:focus {
+            border-color: var(--camo-green);
+        }
+
+        .filter-tabs {
+            display: flex;
+            gap: 4px;
+            overflow-x: auto;
+            padding-bottom: 2px;
+        }
+
+        .filter-tab {
+            background: var(--camo-surface-2);
+            border: 1px solid var(--camo-border);
+            border-radius: 4px;
+            color: var(--camo-text-muted);
+            padding: 3px 8px;
+            font-size: 10.5px;
+            cursor: pointer;
+            white-space: nowrap;
+            transition: all 0.15s;
+        }
+
+        .filter-tab.active {
+            background: var(--camo-surface-elevated);
+            border-color: var(--camo-green);
+            color: var(--camo-green);
+        }
+
+        .sidebar-meta-bar {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 8px 14px;
+            font-size: 10.5px;
+            color: var(--camo-text-dim);
+            border-bottom: 1px solid var(--camo-border-subtle);
+        }
+
+        .sort-select {
+            background: transparent;
+            border: none;
+            color: var(--camo-text-muted);
+            font-size: 10.5px;
+            cursor: pointer;
+            outline: none;
+        }
+
+        .neighborhood-list {
+            flex: 1;
+            overflow-y: auto;
+            list-style: none;
+        }
+
+        .neighborhood-item {
+            padding: 10px 14px;
+            border-bottom: 1px solid var(--camo-border-subtle);
+            cursor: pointer;
+            transition: background 0.12s;
+            display: flex;
+            flex-direction: column;
+            gap: 4px;
+        }
+
+        .neighborhood-item:hover {
+            background: var(--camo-surface-2);
+        }
+
+        .neighborhood-item.active {
+            background: var(--camo-surface-elevated);
+            border-left: 3px solid var(--camo-green);
+        }
+
+        .item-top {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .item-name {
+            font-size: 12px;
+            font-weight: 700;
+            color: var(--camo-text);
+        }
+
+        .badge-gain {
+            font-size: 10px;
+            font-weight: 800;
+            padding: 2px 6px;
+            border-radius: 4px;
+            background: rgba(140, 166, 122, 0.12);
+            border: 1px solid rgba(140, 166, 122, 0.3);
+            color: var(--camo-green);
+        }
+
+        .badge-gain.high {
+            background: rgba(140, 166, 122, 0.22);
+            border-color: var(--camo-green);
+        }
+
+        .item-stats {
+            display: flex;
+            justify-content: space-between;
+            font-size: 11px;
+            color: var(--camo-text-muted);
+            font-variant-numeric: tabular-nums;
+        }
+
+        .item-bottom {
+            display: flex;
+            justify-content: space-between;
+            font-size: 10px;
+            color: var(--camo-text-dim);
+        }
+
+        .map-viewport {
+            flex: 1;
+            height: 100%;
+            position: relative;
+            background: var(--camo-bg);
+        }
+
+        #map {
+            width: 100%;
+            height: 100%;
+            background: var(--camo-bg);
+        }
+
+        .leaflet-tile-pane {
+            filter: brightness(0.68) invert(0.92) contrast(1.15) hue-rotate(185deg) saturate(0.25) sepia(0.12);
+            -webkit-filter: brightness(0.68) invert(0.92) contrast(1.15) hue-rotate(185deg) saturate(0.25) sepia(0.12);
+        }
+
+        .map-hud {
+            position: absolute;
+            top: 16px;
+            left: 16px;
+            z-index: 800;
+            background: rgba(28, 27, 24, 0.94);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            border: 1px solid var(--camo-border);
+            border-radius: 10px;
+            padding: 14px 16px;
+            width: 360px;
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+            box-shadow: 0 8px 32px rgba(0, 0, 0, 0.5);
+            pointer-events: auto;
+        }
+
+        .hud-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-start;
+        }
+
+        .hud-title-area h2 {
+            font-size: 15px;
+            font-weight: 800;
+            color: var(--camo-text);
+        }
+
+        .hud-title-area span {
+            font-size: 11px;
+            color: var(--camo-text-muted);
+        }
+
+        .hud-metrics-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 8px;
+        }
+
+        .hud-metric-box {
+            background: var(--camo-surface-2);
+            border: 1px solid var(--camo-border-subtle);
+            border-radius: 6px;
+            padding: 7px 10px;
+            display: flex;
+            flex-direction: column;
+            gap: 2px;
+        }
+
+        .hud-metric-lbl {
+            font-size: 9px;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            color: var(--camo-text-dim);
+        }
+
+        .hud-metric-val {
+            font-size: 14px;
+            font-weight: 800;
+            color: var(--camo-text);
+            font-variant-numeric: tabular-nums;
+        }
+
+        .hud-metric-sub {
+            font-size: 10px;
+            color: var(--camo-green);
+            font-weight: 600;
+        }
+
+        .hud-boundary-box {
+            background: rgba(212, 163, 115, 0.08);
+            border: 1px solid rgba(212, 163, 115, 0.25);
+            border-radius: 6px;
+            padding: 7px 10px;
+            font-size: 11px;
+            display: flex;
+            flex-direction: column;
+            gap: 3px;
+        }
+
+        .boundary-label {
+            font-size: 9px;
+            text-transform: uppercase;
+            color: var(--camo-sand);
+            font-weight: 700;
+            letter-spacing: 0.5px;
+        }
+
+        .boundary-val {
+            color: var(--camo-text);
+            font-size: 11px;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        .hud-layer-toggles {
+            display: flex;
+            gap: 8px;
+            border-top: 1px solid var(--camo-border-subtle);
+            padding-top: 8px;
+        }
+
+        .layer-toggle-btn {
+            flex: 1;
+            background: var(--camo-surface-2);
+            border: 1px solid var(--camo-border);
+            color: var(--camo-text-muted);
+            font-size: 11px;
+            padding: 5px;
+            border-radius: 4px;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 5px;
+            transition: all 0.15s;
+        }
+
+        .layer-toggle-btn.active-opt {
+            border-color: var(--camo-green);
+            color: var(--camo-green);
+            background: rgba(140, 166, 122, 0.12);
+        }
+
+        .layer-toggle-btn.active-base {
+            border-color: var(--camo-coral);
+            color: var(--camo-coral);
+            background: rgba(200, 125, 105, 0.12);
+        }
+
+        .bottom-player-hud {
+            position: absolute;
+            bottom: 16px;
+            left: 16px;
+            right: 16px;
+            z-index: 800;
+            background: rgba(28, 27, 24, 0.95);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            border: 1px solid var(--camo-border);
+            border-radius: 10px;
+            padding: 10px 16px;
+            display: flex;
+            align-items: center;
+            gap: 14px;
+            box-shadow: 0 8px 32px rgba(0, 0, 0, 0.5);
+            pointer-events: auto;
+        }
+
+        .player-controls {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+
+        .player-btn {
+            width: 32px;
+            height: 32px;
+            background: var(--camo-surface-2);
+            border: 1px solid var(--camo-border);
+            border-radius: 6px;
+            color: var(--camo-text);
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transition: all 0.15s;
+        }
+
+        .player-btn:hover {
+            background: var(--camo-surface-elevated);
+            border-color: var(--camo-green);
+            color: var(--camo-green);
+        }
+
+        .player-btn.play-btn {
+            background: var(--camo-green);
+            color: #121611;
+            border-color: var(--camo-green);
+        }
+
+        .player-btn.play-btn:hover {
+            background: #a2be8f;
+        }
+
+        .player-timeline-area {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            gap: 3px;
+        }
+
+        .timeline-info {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            font-size: 11px;
+            color: var(--camo-text-muted);
+            gap: 8px;
+        }
+
+        .timeline-street-wrap {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            overflow: hidden;
+        }
+
+        .timeline-street {
+            color: var(--camo-text);
+            font-weight: 700;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            max-width: 380px;
+        }
+
+        .phase-badge {
+            padding: 2px 7px;
+            border-radius: 4px;
+            font-size: 9.5px;
+            font-weight: 800;
+            letter-spacing: 0.5px;
+            text-transform: uppercase;
+            white-space: nowrap;
+        }
+
+        .phase-badge.service {
+            background: rgba(140, 166, 122, 0.18);
+            border: 1px solid var(--camo-green);
+            color: var(--camo-green);
+        }
+
+        .phase-badge.transit {
+            background: rgba(200, 125, 105, 0.18);
+            border: 1px solid var(--camo-coral);
+            color: var(--camo-coral);
+        }
+
+        .slider-bar {
+            width: 100%;
+            -webkit-appearance: none;
+            height: 5px;
+            border-radius: 3px;
+            background: var(--camo-surface-2);
+            outline: none;
+            border: 1px solid var(--camo-border);
+            cursor: pointer;
+        }
+
+        .slider-bar::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            width: 14px;
+            height: 14px;
+            border-radius: 50%;
+            background: var(--camo-green);
+            cursor: pointer;
+            box-shadow: 0 0 8px var(--camo-green-glow);
+        }
+
+        .speed-toggle {
+            background: var(--camo-surface-2);
+            border: 1px solid var(--camo-border);
+            border-radius: 6px;
+            padding: 5px 8px;
+            font-size: 11px;
+            color: var(--camo-text);
+            cursor: pointer;
+        }
+
+        .drawer-toggle-btn {
+            background: var(--camo-surface-2);
+            border: 1px solid var(--camo-border);
+            border-radius: 6px;
+            padding: 6px 12px;
+            font-size: 11px;
+            font-weight: 600;
+            color: var(--camo-text);
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            white-space: nowrap;
+        }
+
+        .streets-drawer {
+            position: absolute;
+            bottom: 74px;
+            right: 16px;
+            width: 420px;
+            max-height: 480px;
+            background: rgba(28, 27, 24, 0.96);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            border: 1px solid var(--camo-border);
+            border-radius: 10px;
+            z-index: 850;
+            display: none;
+            flex-direction: column;
+            overflow: hidden;
+            box-shadow: 0 12px 36px rgba(0,0,0,0.6);
+        }
+
+        .streets-drawer.open {
+            display: flex;
+        }
+
+        .drawer-header {
+            padding: 12px 16px;
+            border-bottom: 1px solid var(--camo-border);
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            font-size: 12px;
+            font-weight: 700;
+        }
+
+        .drawer-close {
+            background: transparent;
+            border: none;
+            color: var(--camo-text-muted);
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .drawer-list {
+            overflow-y: auto;
+            list-style: none;
+            max-height: 420px;
+        }
+
+        .drawer-row {
+            padding: 8px 14px;
+            border-bottom: 1px solid var(--camo-border-subtle);
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            font-size: 11px;
+            cursor: pointer;
+            transition: background 0.12s;
+            gap: 10px;
+        }
+
+        .drawer-row:hover {
+            background: var(--camo-surface-2);
+        }
+
+        .drawer-row.active {
+            background: var(--camo-surface-elevated);
+            border-left: 3px solid var(--camo-green);
+        }
+
+        .row-left {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            overflow: hidden;
+        }
+
+        .row-num {
+            width: 20px;
+            height: 20px;
+            border-radius: 50%;
+            background: var(--camo-surface-2);
+            color: var(--camo-text-muted);
+            font-size: 10px;
+            font-weight: 700;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            flex-shrink: 0;
+        }
+
+        .drawer-row.active .row-num {
+            background: var(--camo-green);
+            color: #121611;
+        }
+
+        .row-title {
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        .row-right {
+            font-size: 10px;
+            color: var(--camo-text-muted);
+            text-align: right;
+            flex-shrink: 0;
+        }
+
+        .badge-marker {
+            width: 22px;
+            height: 22px;
+            background: #1c1b18;
+            border: 2px solid #8ca67a;
+            color: #eae8e1;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 10px;
+            font-weight: 800;
+            box-shadow: 0 2px 6px rgba(0,0,0,0.6);
+            cursor: pointer;
+        }
+
+        .entry-marker {
+            width: 28px;
+            height: 28px;
+            background: #d4a373;
+            border: 2px solid #fff;
+            color: #1a1510;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 11px;
+            font-weight: 900;
+            box-shadow: 0 4px 10px rgba(0,0,0,0.7);
+            cursor: pointer;
+        }
+
+        .exit-marker {
+            width: 28px;
+            height: 28px;
+            background: #c87d69;
+            border: 2px solid #fff;
+            color: #1a100d;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 11px;
+            font-weight: 900;
+            box-shadow: 0 4px 10px rgba(0,0,0,0.7);
+            cursor: pointer;
+        }
+
+        .truck-marker-wrap {
+            overflow: visible !important;
+            background: transparent !important;
+            border: none !important;
+        }
+
+        .truck-container {
+            width: 36px;
+            height: 36px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transition: transform 0.05s linear;
+        }
+
+        .truck-body {
+            width: 32px;
+            height: 32px;
+            border-radius: 50%;
+            background: #1c1b18;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transition: all 0.2s;
+        }
+
+        .truck-body.service {
+            border: 2px solid #8ca67a;
+            box-shadow: 0 0 14px rgba(140, 166, 122, 0.85);
+        }
+
+        .truck-body.transit {
+            border: 2px solid #c87d69;
+            box-shadow: 0 0 14px rgba(200, 125, 105, 0.85);
+        }
+
+        .district-pin {
+            background: rgba(28, 27, 24, 0.95);
+            border: 1px solid #8ca67a;
+            border-radius: 6px;
+            padding: 3px 7px;
+            color: #eae8e1;
+            font-size: 10px;
+            font-weight: 700;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.5);
+            white-space: nowrap;
+            cursor: pointer;
+            transition: all 0.15s;
+        }
+
+        .district-pin:hover {
+            background: #8ca67a;
+            color: #121611;
+            transform: scale(1.08);
+        }
+
+        .loading-overlay {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(20, 19, 17, 0.7);
+            backdrop-filter: blur(4px);
+            display: none;
+            align-items: center;
+            justify-content: center;
+            z-index: 999;
+            font-size: 13px;
+            font-weight: 700;
+            color: var(--camo-green);
+        }
+
+        .loading-overlay.active {
+            display: flex;
+        }
+    </style>
+</head>
+<body>
+    <div class="app-container">
+        <header class="app-header">
+            <div class="brand-section">
+                <div class="brand-icon">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <rect x="1" y="3" width="15" height="13"></rect>
+                        <polygon points="16 8 20 8 23 11 23 16 16 16 8"></polygon>
+                        <circle cx="5.5" cy="18.5" r="2.5"></circle>
+                        <circle cx="18.5" cy="18.5" r="2.5"></circle>
+                    </svg>
+                </div>
+                <div class="brand-titles">
+                    <h1>ÇANKAYA ATIK TOPLAMA OPERASYON MERKEZİ</h1>
+                    <p>124 Mahalle • 1,713 Hizmet Noktası • Sabit Sınır CARP Simülasyonu</p>
+                </div>
+            </div>
+
+            <div class="header-kpi-bar">
+                <div class="kpi-pill">
+                    <span class="kpi-pill-val" style="color: var(--camo-green);">-%29.4</span>
+                    <span class="kpi-pill-lbl">Toplam Mesafe (694 km)</span>
+                </div>
+                <div class="kpi-pill">
+                    <span class="kpi-pill-val" style="color: var(--camo-sand);">-%51.1</span>
+                    <span class="kpi-pill-lbl">Boş İntikal (663 km)</span>
+                </div>
+                <div class="kpi-pill">
+                    <span class="kpi-pill-val" style="color: var(--camo-text);">264 L</span>
+                    <span class="kpi-pill-lbl">Dizel Tasarrufu</span>
+                </div>
+                <div class="kpi-pill">
+                    <span class="kpi-pill-val" style="color: var(--camo-coral);">11,739 TL</span>
+                    <span class="kpi-pill-lbl">Maliyet Tasarrufu</span>
+                </div>
+            </div>
+
+            <div class="header-actions">
+                <div class="mode-toggle-group">
+                    <button id="btn-mode-district" class="mode-btn" onclick="setMode('district')">İlçe Haritası</button>
+                    <button id="btn-mode-detail" class="mode-btn active" onclick="setMode('detail')">Mahalle Rota Analizi</button>
+                </div>
+            </div>
+        </header>
+
+        <div class="app-main">
+            <aside class="sidebar">
+                <div class="sidebar-search-box">
+                    <div class="search-input-wrap">
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                            <circle cx="11" cy="11" r="8"></circle>
+                            <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+                        </svg>
+                        <input type="text" id="neighborhood-search" class="search-input" placeholder="Mahalle ara... (örn: Çukurambar, Mutlukent)" oninput="filterNeighborhoods()" />
+                    </div>
+                    <div class="filter-tabs">
+                        <button class="filter-tab active" onclick="setFilter('all', this)">Tümü (124)</button>
+                        <button class="filter-tab" onclick="setFilter('high', this)">Yüksek Tasarruf (>%30)</button>
+                        <button class="filter-tab" onclick="setFilter('gece', this)">Gece</button>
+                        <button class="filter-tab" onclick="setFilter('gunduz', this)">Gündüz</button>
+                    </div>
+                </div>
+
+                <div class="sidebar-meta-bar">
+                    <span id="filtered-count">124 Mahalle Listeleniyor</span>
+                    <select id="sort-select" class="sort-select" onchange="sortNeighborhoods()">
+                        <option value="gain_desc">Tasarruf % (Çoktan Aza)</option>
+                        <option value="streets_desc">Sokak Sayısı (Çoktan Aza)</option>
+                        <option value="km_desc">Mevcut Rota (km)</option>
+                        <option value="name_asc">İsim (A-Z)</option>
+                    </select>
+                </div>
+
+                <ul id="neighborhood-list" class="neighborhood-list">
+                </ul>
+            </aside>
+
+            <main class="map-viewport">
+                <div id="map"></div>
+                <div id="loading-overlay" class="loading-overlay">Mahalle Yol Ağı ve Rotaları Yükleniyor...</div>
+
+                <div id="map-hud" class="map-hud">
+                    <div class="hud-header">
+                        <div class="hud-title-area">
+                            <h2 id="hud-mahalle-name">ÇUKURAMBAR Mahallesi</h2>
+                            <span id="hud-mahalle-meta">18 Hizmet Noktası • Pazartesi Gece Vardiyası</span>
+                        </div>
+                        <span id="hud-gain-badge" class="badge-gain high">-%12.7 Tasarruf</span>
+                    </div>
+
+                    <div class="hud-metrics-grid">
+                        <div class="hud-metric-box">
+                            <span class="hud-metric-lbl">Toplam Mesafe</span>
+                            <span id="hud-total-km" class="hud-metric-val">26.07 km</span>
+                            <span id="hud-total-km-sub" class="hud-metric-sub">Mevcut: 29.85 km (-%12.7)</span>
+                        </div>
+                        <div class="hud-metric-box">
+                            <span class="hud-metric-lbl">Boş İntikal (Deadhead)</span>
+                            <span id="hud-deadhead-km" class="hud-metric-val">9.60 km</span>
+                            <span id="hud-deadhead-km-sub" class="hud-metric-sub">Mevcut: 13.38 km (-%28.3)</span>
+                        </div>
+                        <div class="hud-metric-box">
+                            <span class="hud-metric-lbl">Vardiya Süresi</span>
+                            <span id="hud-duration" class="hud-metric-val">4.43 saat</span>
+                            <span id="hud-duration-sub" class="hud-metric-sub">Mevcut: 6.36 saat</span>
+                        </div>
+                        <div class="hud-metric-box">
+                            <span class="hud-metric-lbl">Dizel & Emisyon</span>
+                            <span id="hud-fuel" class="hud-metric-val">1.44 L Tasarruf</span>
+                            <span id="hud-fuel-sub" class="hud-metric-sub">3.86 kg CO2 • 63.85 TL</span>
+                        </div>
+                    </div>
+
+                    <div class="hud-boundary-box">
+                        <span class="boundary-label">SABİT GİRİŞ & ÇIKIŞ SINIRLARI</span>
+                        <span class="boundary-val"><strong>Giriş:</strong> <span id="hud-entry-st">BUDAPEŞTE CAD(1429.CAD)</span></span>
+                        <span class="boundary-val"><strong>Çıkış:</strong> <span id="hud-exit-st">DUMLUPINAR BULVARI</span></span>
+                    </div>
+
+                    <div class="hud-layer-toggles">
+                        <button id="toggle-opt-btn" class="layer-toggle-btn active-opt" onclick="toggleLayer('opt')">
+                            <span style="display:inline-block; width:10px; height:10px; background:var(--camo-green); border-radius:2px;"></span>
+                            Optimize Rota
+                        </button>
+                        <button id="toggle-base-btn" class="layer-toggle-btn active-base" onclick="toggleLayer('base')">
+                            <span style="display:inline-block; width:10px; height:10px; background:var(--camo-coral); border-radius:2px;"></span>
+                            Mevcut Takvim
+                        </button>
+                        <button id="toggle-markers-btn" class="layer-toggle-btn active-opt" onclick="toggleLayer('markers')">
+                            Durak Noktaları
+                        </button>
+                    </div>
+                </div>
+
+                <div id="bottom-player" class="bottom-player-hud">
+                    <div class="player-controls">
+                        <button class="player-btn" onclick="stepPrev()" title="Önceki Sokak (Geri)">
+                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                <polygon points="19 20 9 12 19 4 19 20"></polygon>
+                                <line x1="5" y1="19" x2="5" y2="5"></line>
+                            </svg>
+                        </button>
+                        <button id="play-pause-btn" class="player-btn play-btn" onclick="togglePlay()" title="Yol Simülasyonunu Oynat / Duraklat">
+                            <svg id="play-icon" width="16" height="16" viewBox="0 0 24 24" fill="currentColor">
+                                <polygon points="5 3 19 12 5 21 5 3"></polygon>
+                            </svg>
+                            <svg id="pause-icon" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="display:none;">
+                                <rect x="6" y="4" width="4" height="16"></rect>
+                                <rect x="14" y="4" width="4" height="16"></rect>
+                            </svg>
+                        </button>
+                        <button class="player-btn" onclick="stepNext()" title="Sonraki Sokak (İleri)">
+                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                <polygon points="5 4 15 12 5 20 5 4"></polygon>
+                                <line x1="19" y1="5" x2="19" y2="19"></line>
+                            </svg>
+                        </button>
+                    </div>
+
+                    <div class="player-timeline-area">
+                        <div class="timeline-info">
+                            <span id="player-step-counter">Adım 1 / 18</span>
+                            <div class="timeline-street-wrap">
+                                <span id="player-phase-badge" class="phase-badge service">ÇÖP TOPLANIYOR</span>
+                                <span id="player-current-street" class="timeline-street">BUDAPEŞTE CAD(1429.CAD)</span>
+                            </div>
+                            <span id="player-time-window">20:45 - 21:02</span>
+                        </div>
+                        <input type="range" id="player-slider" class="slider-bar" min="0" max="1000" value="0" oninput="onSliderInput(this.value)" onchange="onSliderChange(this.value)" />
+                    </div>
+
+                    <select id="player-speed" class="speed-toggle" onchange="setSpeed(this.value)">
+                        <option value="1">1x Hız</option>
+                        <option value="2">2x Hız</option>
+                        <option value="5" selected>5x Hız</option>
+                        <option value="10">10x Hız</option>
+                        <option value="25">25x Hız</option>
+                    </select>
+
+                    <button class="drawer-toggle-btn" onclick="toggleStreetsDrawer()">
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                            <line x1="8" y1="6" x2="21" y2="6"></line>
+                            <line x1="8" y1="12" x2="21" y2="12"></line>
+                            <line x1="8" y1="18" x2="21" y2="18"></line>
+                            <line x1="3" y1="6" x2="3.01" y2="6"></line>
+                            <line x1="3" y1="12" x2="3.01" y2="12"></line>
+                            <line x1="3" y1="18" x2="3.01" y2="18"></line>
+                        </svg>
+                        Sokak Listesi
+                    </button>
+                </div>
+
+                <div id="streets-drawer" class="streets-drawer">
+                    <div class="drawer-header">
+                        <span>Mahalle Sokak Süpürme Sırası (CARP)</span>
+                        <button class="drawer-close" onclick="toggleStreetsDrawer()">
+                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                <line x1="18" y1="6" x2="6" y2="18"></line>
+                                <line x1="6" y1="6" x2="18" y2="18"></line>
+                            </svg>
+                        </button>
+                    </div>
+                    <ul id="drawer-street-list" class="drawer-list">
+                    </ul>
+                </div>
+            </main>
+        </div>
+    </div>
+
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <script>
+        const ALL_NEIGHBORHOODS = [{"name": "100.YIL", "slug": "100_yil", "day": "Pazartesi", "streets": 13, "center": [39.9002, 32.87062], "baseline_km": 12.7, "opt_km": 9.28, "dist_saved_km": 3.42, "dist_saved_pct": 26.9, "base_deadhead_km": 6.08, "opt_deadhead_km": 2.66, "dh_saved_km": 3.42, "dh_saved_pct": 56.2, "base_duration_h": 2.1, "opt_duration_h": 1.91, "fuel_saved_l": 1.3, "co2_saved_kg": 3.48, "cost_saved_tl": 57.83, "duration_saved_hours": 0.19, "entry_street": "BİLLUR SOK.", "exit_street": "YENİ FOÇA SOK."}, {"name": "50.YIL", "slug": "50_yil", "day": "Pazartesi", "streets": 3, "center": [39.92348, 32.88142], "baseline_km": 1.03, "opt_km": 1.03, "dist_saved_km": 0.0, "dist_saved_pct": 0.0, "base_deadhead_km": 0.55, "opt_deadhead_km": 0.55, "dh_saved_km": 0.0, "dh_saved_pct": 0.0, "base_duration_h": 0.23, "opt_duration_h": 0.23, "fuel_saved_l": 0.0, "co2_saved_kg": 0.0, "cost_saved_tl": 0.0, "duration_saved_hours": 0.0, "entry_street": "104. SOK.", "exit_street": "99. SOK."}, {"name": "AHLATLIBEL", "slug": "ahlatlibel", "day": "Pazartesi", "streets": 6, "center": [39.83751, 32.76123], "baseline_km": 45.65, "opt_km": 33.11, "dist_saved_km": 12.54, "dist_saved_pct": 27.5, "base_deadhead_km": 29.22, "opt_deadhead_km": 16.68, "dh_saved_km": 12.54, "dh_saved_pct": 42.9, "base_duration_h": 5.11, "opt_duration_h": 4.41, "fuel_saved_l": 4.77, "co2_saved_kg": 12.77, "cost_saved_tl": 212.02, "duration_saved_hours": 0.7, "entry_street": "AYPEK SİTESİ", "exit_street": "İSMAİL GASPIRALI"}, {"name": "AKARLAR", "slug": "akarlar", "day": "Pazartesi", "streets": 1, "center": [39.72982, 33.07482], "baseline_km": 0.09, "opt_km": 0.09, "dist_saved_km": 0.0, "dist_saved_pct": 0.0, "base_deadhead_km": 0.0, "opt_deadhead_km": 0.0, "dh_saved_km": 0.0, "dh_saved_pct": 0.0, "base_duration_h": 0.05, "opt_duration_h": 0.05, "fuel_saved_l": 0.0, "co2_saved_kg": 0.0, "cost_saved_tl": 0.0, "duration_saved_hours": 0.0, "entry_street": "KÖYİÇİ MEVKİ", "exit_street": "KÖYİÇİ MEVKİ"}, {"name": "AKPINAR", "slug": "akpinar", "day": "Pazartesi", "streets": 23, "center": [39.86168, 32.81327], "baseline_km": 20.5, "opt_km": 15.88, "dist_saved_km": 4.62, "dist_saved_pct": 22.5, "base_deadhead_km": 12.68, "opt_deadhead_km": 8.06, "dh_saved_km": 4.62, "dh_saved_pct": 36.4, "base_duration_h": 3.22, "opt_duration_h": 2.78, "fuel_saved_l": 1.76, "co2_saved_kg": 4.71, "cost_saved_tl": 78.2, "duration_saved_hours": 0.44, "entry_street": "847.SOKAK(322.SK)", "exit_street": "863.SOKAK(305.SK)"}, {"name": "ALACAATLI", "slug": "alacaatli", "day": "Pazartesi", "streets": 18, "center": [39.85111, 32.66178], "baseline_km": 82.69, "opt_km": 55.47, "dist_saved_km": 27.22, "dist_saved_pct": 32.9, "base_deadhead_km": 47.74, "opt_deadhead_km": 20.53, "dh_saved_km": 27.21, "dh_saved_pct": 57.0, "base_duration_h": 11.37, "opt_duration_h": 8.73, "fuel_saved_l": 10.34, "co2_saved_kg": 27.72, "cost_saved_tl": 460.19, "duration_saved_hours": 2.64, "entry_street": "ŞEHİT EREN BÜLBÜL CADDE", "exit_street": "3275. CADDE"}, {"name": "ANITTEPE", "slug": "anittepe", "day": "Pazartesi", "streets": 10, "center": [39.93108, 32.84105], "baseline_km": 7.73, "opt_km": 6.34, "dist_saved_km": 1.39, "dist_saved_pct": 18.0, "base_deadhead_km": 3.55, "opt_deadhead_km": 2.16, "dh_saved_km": 1.39, "dh_saved_pct": 39.2, "base_duration_h": 1.37, "opt_duration_h": 1.29, "fuel_saved_l": 0.53, "co2_saved_kg": 1.42, "cost_saved_tl": 23.5, "duration_saved_hours": 0.08, "entry_street": "IŞIK SK.", "exit_street": "NİGAR SK."}, {"name": "ARKA TOPRAKLIK", "slug": "arka_topraklik", "day": "Pazartesi", "streets": 2, "center": [39.91983, 32.87106], "baseline_km": 2.62, "opt_km": 2.62, "dist_saved_km": 0.0, "dist_saved_pct": 0.0, "base_deadhead_km": 1.14, "opt_deadhead_km": 1.14, "dh_saved_km": 0.0, "dh_saved_pct": 0.0, "base_duration_h": 1.07, "opt_duration_h": 0.43, "fuel_saved_l": 0.0, "co2_saved_kg": 0.0, "cost_saved_tl": 0.0, "duration_saved_hours": 0.64, "entry_street": "MAHMUT ESAT BOZKURT CD.", "exit_street": "ORHUN SK."}, {"name": "ATA", "slug": "ata", "day": "Pazartesi", "streets": 18, "center": [39.87668, 32.82556], "baseline_km": 13.38, "opt_km": 10.08, "dist_saved_km": 3.3, "dist_saved_pct": 24.7, "base_deadhead_km": 7.45, "opt_deadhead_km": 4.15, "dh_saved_km": 3.3, "dh_saved_pct": 44.3, "base_duration_h": 5.36, "opt_duration_h": 2.02, "fuel_saved_l": 1.25, "co2_saved_kg": 3.36, "cost_saved_tl": 55.79, "duration_saved_hours": 3.34, "entry_street": "1068.CADDE(36.CD)", "exit_street": "1292 CADDE"}, {"name": "AYDINLAR", "slug": "aydinlar", "day": "Pazartesi", "streets": 4, "center": [39.87883, 32.83448], "baseline_km": 2.9, "opt_km": 2.9, "dist_saved_km": 0.0, "dist_saved_pct": 0.0, "base_deadhead_km": 1.42, "opt_deadhead_km": 1.42, "dh_saved_km": 0.0, "dh_saved_pct": 0.0, "base_duration_h": 0.66, "opt_duration_h": 0.51, "fuel_saved_l": 0.0, "co2_saved_kg": 0.0, "cost_saved_tl": 0.0, "duration_saved_hours": 0.15, "entry_street": "ÇELİKKALE CADDE", "exit_street": "ECE CADDE"}, {"name": "AYRANCI", "slug": "ayranci", "day": "Pazartesi", "streets": 17, "center": [39.89909, 32.84877], "baseline_km": 24.44, "opt_km": 17.4, "dist_saved_km": 7.04, "dist_saved_pct": 28.8, "base_deadhead_km": 12.87, "opt_deadhead_km": 5.83, "dh_saved_km": 7.04, "dh_saved_pct": 54.7, "base_duration_h": 5.39, "opt_duration_h": 3.2, "fuel_saved_l": 2.68, "co2_saved_kg": 7.17, "cost_saved_tl": 119.04, "duration_saved_hours": 2.19, "entry_street": "HOŞDERE CD.", "exit_street": "ÖMÜR SK."}, {"name": "AZİZİYE", "slug": "aziziye", "day": "Pazartesi", "streets": 18, "center": [39.89157, 32.8523], "baseline_km": 24.56, "opt_km": 19.68, "dist_saved_km": 4.88, "dist_saved_pct": 19.9, "base_deadhead_km": 11.71, "opt_deadhead_km": 6.82, "dh_saved_km": 4.89, "dh_saved_pct": 41.8, "base_duration_h": 4.02, "opt_duration_h": 3.55, "fuel_saved_l": 1.85, "co2_saved_kg": 4.98, "cost_saved_tl": 82.66, "duration_saved_hours": 0.47, "entry_street": "REFİK BELENDİR SK.", "exit_street": "MESNEVİ CADDE"}, {"name": "AŞAĞI ÖVEÇLER", "slug": "asagi_ovecler", "day": "Pazartesi", "streets": 30, "center": [39.88837, 32.82677], "baseline_km": 29.05, "opt_km": 21.37, "dist_saved_km": 7.68, "dist_saved_pct": 26.4, "base_deadhead_km": 15.62, "opt_deadhead_km": 7.94, "dh_saved_km": 7.68, "dh_saved_pct": 49.2, "base_duration_h": 4.71, "opt_duration_h": 4.13, "fuel_saved_l": 2.92, "co2_saved_kg": 7.83, "cost_saved_tl": 129.91, "duration_saved_hours": 0.58, "entry_street": "1334.CADDE(79.SK)", "exit_street": "1326.CADDE(71.SK)"}, {"name": "AŞAĞI İMRAHOR", "slug": "asagi_imrahor", "day": "Cuma", "streets": 1, "center": [39.89303, 32.89252], "baseline_km": 0.0, "opt_km": 0.0, "dist_saved_km": 0.0, "dist_saved_pct": 0.0, "base_deadhead_km": 0.0, "opt_deadhead_km": 0.0, "dh_saved_km": 0.0, "dh_saved_pct": 0.0, "base_duration_h": 0.03, "opt_duration_h": 0.03, "fuel_saved_l": 0.0, "co2_saved_kg": 0.0, "cost_saved_tl": 0.0, "duration_saved_hours": 0.0, "entry_street": "AŞAĞI İMRAHOR K.EVLERİ", "exit_street": "AŞAĞI İMRAHOR K.EVLERİ"}, {"name": "AŞIKPAŞA", "slug": "asikpasa", "day": "Pazartesi", "streets": 4, "center": [39.90465, 32.88238], "baseline_km": 7.77, "opt_km": 7.14, "dist_saved_km": 0.63, "dist_saved_pct": 8.1, "base_deadhead_km": 3.45, "opt_deadhead_km": 2.82, "dh_saved_km": 0.63, "dh_saved_pct": 18.3, "base_duration_h": 4.12, "opt_duration_h": 1.15, "fuel_saved_l": 0.24, "co2_saved_kg": 0.64, "cost_saved_tl": 10.58, "duration_saved_hours": 2.97, "entry_street": "AÇIN CADDESİ", "exit_street": "ŞEMSETTİN GÜNALTAY CD."}, {"name": "BADEMLİDERE", "slug": "bademlidere", "day": "Cuma", "streets": 7, "center": [39.88932, 32.88359], "baseline_km": 2.62, "opt_km": 2.38, "dist_saved_km": 0.24, "dist_saved_pct": 9.2, "base_deadhead_km": 2.32, "opt_deadhead_km": 2.09, "dh_saved_km": 0.23, "dh_saved_pct": 9.9, "base_duration_h": 0.59, "opt_duration_h": 0.41, "fuel_saved_l": 0.08, "co2_saved_kg": 0.24, "cost_saved_tl": 3.97, "duration_saved_hours": 0.18, "entry_street": "262.SOKAK", "exit_street": "267. SOKAK"}, {"name": "BAHÇELİEVLER", "slug": "bahcelievler", "day": "Pazartesi", "streets": 18, "center": [39.9286, 32.82709], "baseline_km": 25.73, "opt_km": 19.34, "dist_saved_km": 6.39, "dist_saved_pct": 24.8, "base_deadhead_km": 13.61, "opt_deadhead_km": 7.22, "dh_saved_km": 6.39, "dh_saved_pct": 47.0, "base_duration_h": 5.52, "opt_duration_h": 3.42, "fuel_saved_l": 2.43, "co2_saved_kg": 6.51, "cost_saved_tl": 108.07, "duration_saved_hours": 2.1, "entry_street": "52.SOKAK(6.SK)", "exit_street": "58.SOKAK(7.SK)"}, {"name": "BALGAT", "slug": "balgat", "day": "Pazartesi", "streets": 14, "center": [39.90792, 32.81819], "baseline_km": 21.52, "opt_km": 18.28, "dist_saved_km": 3.24, "dist_saved_pct": 15.1, "base_deadhead_km": 10.97, "opt_deadhead_km": 7.73, "dh_saved_km": 3.24, "dh_saved_pct": 29.5, "base_duration_h": 5.36, "opt_duration_h": 3.01, "fuel_saved_l": 1.23, "co2_saved_kg": 3.29, "cost_saved_tl": 54.72, "duration_saved_hours": 2.35, "entry_street": "ZİYABEY CD.", "exit_street": "CEYHUN ATUF KANSU CD."}, {"name": "BARBAROS", "slug": "barbaros", "day": "Pazartesi", "streets": 12, "center": [39.90513, 32.86302], "baseline_km": 17.39, "opt_km": 14.06, "dist_saved_km": 3.33, "dist_saved_pct": 19.1, "base_deadhead_km": 7.34, "opt_deadhead_km": 4.0, "dh_saved_km": 3.34, "dh_saved_pct": 45.5, "base_duration_h": 5.73, "opt_duration_h": 2.63, "fuel_saved_l": 1.27, "co2_saved_kg": 3.39, "cost_saved_tl": 56.38, "duration_saved_hours": 3.1, "entry_street": "TUNALI HİLMİ CD.", "exit_street": "BİNNAZ SK."}, {"name": "BAYRAKTAR", "slug": "bayraktar", "day": "Pazartesi", "streets": 7, "center": [39.90197, 32.87856], "baseline_km": 5.35, "opt_km": 4.17, "dist_saved_km": 1.18, "dist_saved_pct": 22.1, "base_deadhead_km": 2.62, "opt_deadhead_km": 1.44, "dh_saved_km": 1.18, "dh_saved_pct": 45.0, "base_duration_h": 1.63, "opt_duration_h": 0.86, "fuel_saved_l": 0.45, "co2_saved_kg": 1.21, "cost_saved_tl": 20.01, "duration_saved_hours": 0.77, "entry_street": "İKİZDERE SK.", "exit_street": "ZÜLFİKAR SK."}, {"name": "BAĞCILAR", "slug": "bagcilar", "day": "Pazartesi", "streets": 6, "center": [39.90176, 32.88197], "baseline_km": 4.81, "opt_km": 4.81, "dist_saved_km": 0.0, "dist_saved_pct": 0.0, "base_deadhead_km": 2.0, "opt_deadhead_km": 2.0, "dh_saved_km": 0.0, "dh_saved_pct": 0.0, "base_duration_h": 1.34, "opt_duration_h": 0.87, "fuel_saved_l": 0.0, "co2_saved_kg": 0.0, "cost_saved_tl": 0.0, "duration_saved_hours": 0.47, "entry_street": "VEDAT DALOKAY CD.", "exit_street": "277/3 SOKAK"}, {"name": "BEYTEPE (LODUMLU)", "slug": "beytepe_lodumlu", "day": "Pazartesi", "streets": 29, "center": [39.85332, 32.72625], "baseline_km": 122.34, "opt_km": 55.78, "dist_saved_km": 66.56, "dist_saved_pct": 54.4, "base_deadhead_km": 92.02, "opt_deadhead_km": 25.46, "dh_saved_km": 66.56, "dh_saved_pct": 72.3, "base_duration_h": 12.14, "opt_duration_h": 8.44, "fuel_saved_l": 25.29, "co2_saved_kg": 67.78, "cost_saved_tl": 1125.54, "duration_saved_hours": 3.7, "entry_street": "KANUNİ SULTAN SÜLEYMAN BULVARI", "exit_street": "ALİ KUŞÇU CADDESİ"}, {"name": "BOZTEPE", "slug": "boztepe", "day": "Cuma", "streets": 6, "center": [39.90055, 32.88244], "baseline_km": 9.73, "opt_km": 6.41, "dist_saved_km": 3.32, "dist_saved_pct": 34.1, "base_deadhead_km": 8.72, "opt_deadhead_km": 5.4, "dh_saved_km": 3.32, "dh_saved_pct": 38.1, "base_duration_h": 2.04, "opt_duration_h": 0.7, "fuel_saved_l": 1.26, "co2_saved_kg": 3.38, "cost_saved_tl": 56.19, "duration_saved_hours": 1.34, "entry_street": "243.SOKAK(16.SK)", "exit_street": "227.SOKAK(15.SK)"}, {"name": "BÜYÜKESAT", "slug": "buyukesat", "day": "Pazartesi", "streets": 16, "center": [39.89435, 32.87571], "baseline_km": 24.23, "opt_km": 17.95, "dist_saved_km": 6.28, "dist_saved_pct": 25.9, "base_deadhead_km": 12.6, "opt_deadhead_km": 6.32, "dh_saved_km": 6.28, "dh_saved_pct": 49.8, "base_duration_h": 3.87, "opt_duration_h": 3.21, "fuel_saved_l": 2.39, "co2_saved_kg": 6.4, "cost_saved_tl": 106.17, "duration_saved_hours": 0.66, "entry_street": "MERCAN CADDE", "exit_street": "KÜPE SK."}, {"name": "BİRLİK", "slug": "birlik", "day": "Pazartesi", "streets": 67, "center": [39.8809, 32.87784], "baseline_km": 84.59, "opt_km": 47.42, "dist_saved_km": 37.17, "dist_saved_pct": 43.9, "base_deadhead_km": 55.23, "opt_deadhead_km": 18.06, "dh_saved_km": 37.17, "dh_saved_pct": 67.3, "base_duration_h": 11.17, "opt_duration_h": 9.11, "fuel_saved_l": 14.12, "co2_saved_kg": 37.85, "cost_saved_tl": 628.55, "duration_saved_hours": 2.06, "entry_street": "450.CADDE(9.CD)", "exit_street": "404.SOKAK(46.SK)"}, {"name": "CEBECİ", "slug": "cebeci", "day": "Pazartesi", "streets": 10, "center": [39.93129, 32.87783], "baseline_km": 7.88, "opt_km": 5.89, "dist_saved_km": 1.99, "dist_saved_pct": 25.3, "base_deadhead_km": 3.64, "opt_deadhead_km": 1.66, "dh_saved_km": 1.98, "dh_saved_pct": 54.4, "base_duration_h": 4.74, "opt_duration_h": 1.27, "fuel_saved_l": 0.75, "co2_saved_kg": 2.02, "cost_saved_tl": 33.55, "duration_saved_hours": 3.47, "entry_street": "CEMAL GÜRSEL CD.", "exit_street": "YENİ ANKARA CADDE"}, {"name": "CEVİZLİDERE", "slug": "cevizlidere", "day": "Pazartesi", "streets": 32, "center": [39.88412, 32.81738], "baseline_km": 38.38, "opt_km": 27.69, "dist_saved_km": 10.69, "dist_saved_pct": 27.9, "base_deadhead_km": 20.66, "opt_deadhead_km": 9.96, "dh_saved_km": 10.7, "dh_saved_pct": 51.8, "base_duration_h": 5.76, "opt_duration_h": 5.16, "fuel_saved_l": 4.06, "co2_saved_kg": 10.9, "cost_saved_tl": 180.83, "duration_saved_hours": 0.6, "entry_street": "CEVİZLİDERE CD.", "exit_street": "1239.SOKAK(2.SK)"}, {"name": "CUMHURİYET", "slug": "cumhuriyet", "day": "Pazartesi", "streets": 3, "center": [39.92032, 32.85544], "baseline_km": 3.4, "opt_km": 3.4, "dist_saved_km": 0.0, "dist_saved_pct": 0.0, "base_deadhead_km": 1.86, "opt_deadhead_km": 1.86, "dh_saved_km": 0.0, "dh_saved_pct": 0.0, "base_duration_h": 4.58, "opt_duration_h": 0.51, "fuel_saved_l": 0.0, "co2_saved_kg": 0.0, "cost_saved_tl": 0.0, "duration_saved_hours": 4.07, "entry_street": "İNKILAP SK.", "exit_street": "BAYINDIR 1 SK."}, {"name": "DEVLET", "slug": "devlet", "day": "Pazartesi", "streets": 7, "center": [39.9112, 32.84281], "baseline_km": 27.52, "opt_km": 22.23, "dist_saved_km": 5.29, "dist_saved_pct": 19.2, "base_deadhead_km": 16.85, "opt_deadhead_km": 11.57, "dh_saved_km": 5.28, "dh_saved_pct": 31.3, "base_duration_h": 3.84, "opt_duration_h": 3.01, "fuel_saved_l": 2.01, "co2_saved_kg": 5.38, "cost_saved_tl": 89.33, "duration_saved_hours": 0.83, "entry_street": "İNÖNÜ BULVARI", "exit_street": "ATATÜRK BULVARI"}, {"name": "DODURGA", "slug": "dodurga", "day": "Pazartesi", "streets": 29, "center": [39.83177, 32.6565], "baseline_km": 50.9, "opt_km": 33.56, "dist_saved_km": 17.34, "dist_saved_pct": 34.1, "base_deadhead_km": 28.54, "opt_deadhead_km": 11.2, "dh_saved_km": 17.34, "dh_saved_pct": 60.8, "base_duration_h": 7.02, "opt_duration_h": 6.06, "fuel_saved_l": 6.59, "co2_saved_kg": 17.66, "cost_saved_tl": 293.2, "duration_saved_hours": 0.96, "entry_street": "5175 CADDE", "exit_street": "CENNET DOĞA CADDE"}, {"name": "DOĞUŞ", "slug": "dogus", "day": "Pazartesi", "streets": 2, "center": [39.91153, 32.8672], "baseline_km": 1.1, "opt_km": 1.1, "dist_saved_km": 0.0, "dist_saved_pct": 0.0, "base_deadhead_km": 0.53, "opt_deadhead_km": 0.53, "dh_saved_km": 0.0, "dh_saved_pct": 0.0, "base_duration_h": 0.21, "opt_duration_h": 0.21, "fuel_saved_l": 0.0, "co2_saved_kg": 0.0, "cost_saved_tl": 0.0, "duration_saved_hours": 0.0, "entry_street": "BAHAR SK.", "exit_street": "ŞEHİT MACİT AĞCA SK."}, {"name": "DUMLUPINAR (AŞAĞI DİKMEN)", "slug": "dumlupinar_asagi_dikmen", "day": "Cuma", "streets": 1, "center": [39.85316, 32.84673], "baseline_km": 3.39, "opt_km": 3.39, "dist_saved_km": 0.0, "dist_saved_pct": 0.0, "base_deadhead_km": 0.0, "opt_deadhead_km": 0.0, "dh_saved_km": 0.0, "dh_saved_pct": 0.0, "base_duration_h": 0.71, "opt_duration_h": 0.71, "fuel_saved_l": 0.0, "co2_saved_kg": 0.0, "cost_saved_tl": 0.0, "duration_saved_hours": 0.0, "entry_street": "TURAN GÜNEŞ BULVARI", "exit_street": "TURAN GÜNEŞ BULVARI"}, {"name": "DİLEKLER", "slug": "dilekler", "day": "Cuma", "streets": 1, "center": [39.92118, 32.87961], "baseline_km": 0.76, "opt_km": 0.76, "dist_saved_km": 0.0, "dist_saved_pct": 0.0, "base_deadhead_km": 0.0, "opt_deadhead_km": 0.0, "dh_saved_km": 0.0, "dh_saved_pct": 0.0, "base_duration_h": 0.19, "opt_duration_h": 0.19, "fuel_saved_l": 0.0, "co2_saved_kg": 0.0, "cost_saved_tl": 0.0, "duration_saved_hours": 0.0, "entry_street": "GÜLLÜCE CD.", "exit_street": "GÜLLÜCE CD."}, {"name": "EHLİBEYT", "slug": "ehlibeyt", "day": "Pazartesi", "streets": 13, "center": [39.89296, 32.81788], "baseline_km": 15.71, "opt_km": 13.43, "dist_saved_km": 2.28, "dist_saved_pct": 14.5, "base_deadhead_km": 6.89, "opt_deadhead_km": 4.61, "dh_saved_km": 2.28, "dh_saved_pct": 33.1, "base_duration_h": 3.38, "opt_duration_h": 2.45, "fuel_saved_l": 0.87, "co2_saved_kg": 2.32, "cost_saved_tl": 38.58, "duration_saved_hours": 0.93, "entry_street": "CEYHUN ATUF KANSU CD.", "exit_street": "TEKSTİLCİLER CADDE(1271.SOKAK)"}, {"name": "EMEK", "slug": "emek", "day": "Pazartesi", "streets": 33, "center": [39.92078, 32.81879], "baseline_km": 46.93, "opt_km": 28.56, "dist_saved_km": 18.37, "dist_saved_pct": 39.1, "base_deadhead_km": 26.71, "opt_deadhead_km": 8.33, "dh_saved_km": 18.38, "dh_saved_pct": 68.8, "base_duration_h": 6.84, "opt_duration_h": 5.61, "fuel_saved_l": 6.98, "co2_saved_kg": 18.71, "cost_saved_tl": 310.69, "duration_saved_hours": 1.23, "entry_street": "7.CADDE(79.SK)", "exit_street": "BOSNA HERSEK CD."}, {"name": "ERTUĞRULGAZİ", "slug": "ertugrulgazi", "day": "Pazartesi", "streets": 8, "center": [39.92747, 32.87856], "baseline_km": 7.53, "opt_km": 6.1, "dist_saved_km": 1.43, "dist_saved_pct": 19.0, "base_deadhead_km": 4.49, "opt_deadhead_km": 3.06, "dh_saved_km": 1.43, "dh_saved_pct": 31.8, "base_duration_h": 1.45, "opt_duration_h": 1.05, "fuel_saved_l": 0.54, "co2_saved_kg": 1.45, "cost_saved_tl": 24.1, "duration_saved_hours": 0.4, "entry_street": "BURÇ SK.", "exit_street": "KUTLU SK."}, {"name": "ERZURUM", "slug": "erzurum", "day": "Pazartesi", "streets": 6, "center": [39.93192, 32.87202], "baseline_km": 7.25, "opt_km": 7.25, "dist_saved_km": 0.0, "dist_saved_pct": 0.0, "base_deadhead_km": 3.36, "opt_deadhead_km": 3.36, "dh_saved_km": 0.0, "dh_saved_pct": 0.0, "base_duration_h": 1.21, "opt_duration_h": 1.16, "fuel_saved_l": 0.0, "co2_saved_kg": 0.0, "cost_saved_tl": 0.0, "duration_saved_hours": 0.05, "entry_street": "ECEABAT SK.", "exit_street": "YENİ ANKARA CADDE"}, {"name": "ESATOĞLU", "slug": "esatoglu", "day": "Pazartesi", "streets": 5, "center": [39.91111, 32.86507], "baseline_km": 6.83, "opt_km": 6.83, "dist_saved_km": 0.0, "dist_saved_pct": 0.0, "base_deadhead_km": 2.29, "opt_deadhead_km": 2.29, "dh_saved_km": 0.0, "dh_saved_pct": 0.0, "base_duration_h": 2.41, "opt_duration_h": 1.2, "fuel_saved_l": 0.0, "co2_saved_kg": 0.0, "cost_saved_tl": 0.0, "duration_saved_hours": 1.21, "entry_street": "BÜLBÜLDERESİ CD.", "exit_street": "BAĞLAYAN SK."}, {"name": "ETİ", "slug": "eti", "day": "Pazartesi", "streets": 6, "center": [39.9297, 32.8477], "baseline_km": 5.03, "opt_km": 4.69, "dist_saved_km": 0.34, "dist_saved_pct": 6.8, "base_deadhead_km": 2.35, "opt_deadhead_km": 2.01, "dh_saved_km": 0.34, "dh_saved_pct": 14.5, "base_duration_h": 3.5, "opt_duration_h": 0.85, "fuel_saved_l": 0.13, "co2_saved_kg": 0.35, "cost_saved_tl": 5.79, "duration_saved_hours": 2.65, "entry_street": "STRAZBURG CD.", "exit_street": "YÜKSELİŞ CADDE"}, {"name": "EVCİLER", "slug": "evciler", "day": "Cuma", "streets": 1, "center": [39.80973, 33.0094], "baseline_km": 5.76, "opt_km": 5.76, "dist_saved_km": 0.0, "dist_saved_pct": 0.0, "base_deadhead_km": 0.0, "opt_deadhead_km": 0.0, "dh_saved_km": 0.0, "dh_saved_pct": 0.0, "base_duration_h": 1.19, "opt_duration_h": 1.19, "fuel_saved_l": 0.0, "co2_saved_kg": 0.0, "cost_saved_tl": 0.0, "duration_saved_hours": 0.0, "entry_street": "KÜMEEVLER", "exit_street": "KÜMEEVLER"}, {"name": "FAKÜLTELER", "slug": "fakulteler", "day": "Pazartesi", "streets": 11, "center": [39.9296, 32.87551], "baseline_km": 11.81, "opt_km": 9.79, "dist_saved_km": 2.02, "dist_saved_pct": 17.1, "base_deadhead_km": 6.15, "opt_deadhead_km": 4.13, "dh_saved_km": 2.02, "dh_saved_pct": 32.8, "base_duration_h": 4.01, "opt_duration_h": 1.73, "fuel_saved_l": 0.77, "co2_saved_kg": 2.06, "cost_saved_tl": 34.19, "duration_saved_hours": 2.28, "entry_street": "ERDEM CADDE", "exit_street": "KESKİN SK."}, {"name": "FİDANLIK", "slug": "fidanlik", "day": "Pazartesi", "streets": 5, "center": [39.92511, 32.85928], "baseline_km": 6.34, "opt_km": 5.63, "dist_saved_km": 0.71, "dist_saved_pct": 11.2, "base_deadhead_km": 2.85, "opt_deadhead_km": 2.15, "dh_saved_km": 0.7, "dh_saved_pct": 24.6, "base_duration_h": 4.39, "opt_duration_h": 0.98, "fuel_saved_l": 0.27, "co2_saved_kg": 0.72, "cost_saved_tl": 11.95, "duration_saved_hours": 3.41, "entry_street": "ZİYA GÖKALP CD.", "exit_street": "PROF.DR.NUSRET FİŞEK CD."}, {"name": "GAZİOSMANPAŞA", "slug": "gaziosmanpasa", "day": "Pazartesi", "streets": 15, "center": [39.89883, 32.86535], "baseline_km": 15.26, "opt_km": 11.25, "dist_saved_km": 4.01, "dist_saved_pct": 26.3, "base_deadhead_km": 6.71, "opt_deadhead_km": 2.7, "dh_saved_km": 4.01, "dh_saved_pct": 59.8, "base_duration_h": 2.58, "opt_duration_h": 2.36, "fuel_saved_l": 1.53, "co2_saved_kg": 4.09, "cost_saved_tl": 67.79, "duration_saved_hours": 0.22, "entry_street": "JOHN F. KENNEDY", "exit_street": "BUDAK SK."}, {"name": "GÖKKUŞAĞI", "slug": "gokkusagi", "day": "Pazartesi", "streets": 10, "center": [39.87531, 32.81576], "baseline_km": 5.96, "opt_km": 5.91, "dist_saved_km": 0.05, "dist_saved_pct": 0.8, "base_deadhead_km": 2.67, "opt_deadhead_km": 2.62, "dh_saved_km": 0.05, "dh_saved_pct": 1.9, "base_duration_h": 3.85, "opt_duration_h": 1.14, "fuel_saved_l": 0.01, "co2_saved_kg": 0.05, "cost_saved_tl": 0.85, "duration_saved_hours": 2.71, "entry_street": "1195.SOKAK(53.SK)", "exit_street": "1164.CADDE(16.CD)"}, {"name": "GÖKTÜRK", "slug": "gokturk", "day": "Pazartesi", "streets": 7, "center": [39.91169, 32.87286], "baseline_km": 8.66, "opt_km": 7.23, "dist_saved_km": 1.43, "dist_saved_pct": 16.5, "base_deadhead_km": 3.89, "opt_deadhead_km": 2.47, "dh_saved_km": 1.42, "dh_saved_pct": 36.5, "base_duration_h": 1.4, "opt_duration_h": 1.32, "fuel_saved_l": 0.54, "co2_saved_kg": 1.45, "cost_saved_tl": 24.09, "duration_saved_hours": 0.08, "entry_street": "AŞKALE CADDE", "exit_street": "BAĞLAR CD."}, {"name": "GÜVENEVLER", "slug": "guvenevler", "day": "Pazartesi", "streets": 15, "center": [39.89775, 32.85458], "baseline_km": 20.2, "opt_km": 16.03, "dist_saved_km": 4.17, "dist_saved_pct": 20.6, "base_deadhead_km": 10.26, "opt_deadhead_km": 6.09, "dh_saved_km": 4.17, "dh_saved_pct": 40.6, "base_duration_h": 5.59, "opt_duration_h": 2.83, "fuel_saved_l": 1.59, "co2_saved_kg": 4.25, "cost_saved_tl": 70.5, "duration_saved_hours": 2.76, "entry_street": "CİNNAH CD.", "exit_street": "REFİK BELENDİR SK."}, {"name": "GÜZELTEPE", "slug": "guzeltepe", "day": "Pazartesi", "streets": 7, "center": [39.88469, 32.8496], "baseline_km": 10.75, "opt_km": 10.35, "dist_saved_km": 0.4, "dist_saved_pct": 3.7, "base_deadhead_km": 5.51, "opt_deadhead_km": 5.1, "dh_saved_km": 0.41, "dh_saved_pct": 7.4, "base_duration_h": 3.17, "opt_duration_h": 1.57, "fuel_saved_l": 0.16, "co2_saved_kg": 0.41, "cost_saved_tl": 6.82, "duration_saved_hours": 1.6, "entry_street": "HALİT ZİYA CADDESİ", "exit_street": "ÖZVATAN CADDE"}, {"name": "HARBİYE", "slug": "harbiye", "day": "Pazartesi", "streets": 15, "center": [39.88942, 32.83784], "baseline_km": 23.29, "opt_km": 18.06, "dist_saved_km": 5.23, "dist_saved_pct": 22.5, "base_deadhead_km": 10.93, "opt_deadhead_km": 5.71, "dh_saved_km": 5.22, "dh_saved_pct": 47.8, "base_duration_h": 4.87, "opt_duration_h": 3.29, "fuel_saved_l": 1.99, "co2_saved_kg": 5.33, "cost_saved_tl": 88.39, "duration_saved_hours": 1.58, "entry_street": "NİĞDE SK.", "exit_street": "VEZNEDAR SK."}, {"name": "HUZUR", "slug": "huzur", "day": "Pazartesi", "streets": 34, "center": [39.87654, 32.82132], "baseline_km": 34.46, "opt_km": 22.63, "dist_saved_km": 11.83, "dist_saved_pct": 34.3, "base_deadhead_km": 19.21, "opt_deadhead_km": 7.37, "dh_saved_km": 11.84, "dh_saved_pct": 61.6, "base_duration_h": 5.64, "opt_duration_h": 4.59, "fuel_saved_l": 4.5, "co2_saved_kg": 12.05, "cost_saved_tl": 200.12, "duration_saved_hours": 1.05, "entry_street": "1161.SOKAK(17.SK)", "exit_street": "CEViZLiDERE CD."}, {"name": "HİLAL", "slug": "hilal", "day": "Pazartesi", "streets": 21, "center": [39.86925, 32.85633], "baseline_km": 18.99, "opt_km": 14.8, "dist_saved_km": 4.19, "dist_saved_pct": 22.1, "base_deadhead_km": 9.52, "opt_deadhead_km": 5.33, "dh_saved_km": 4.19, "dh_saved_pct": 44.0, "base_duration_h": 5.31, "opt_duration_h": 2.89, "fuel_saved_l": 1.6, "co2_saved_kg": 4.27, "cost_saved_tl": 70.9, "duration_saved_hours": 2.42, "entry_street": "RABİNDRANATH TAGORE CD.", "exit_street": "TURAN GÜNEŞ BULVARI"}, {"name": "KARAHASANLI", "slug": "karahasanli", "day": "Çarşamba", "streets": 1, "center": [39.69733, 32.96513], "baseline_km": 0.21, "opt_km": 0.21, "dist_saved_km": 0.0, "dist_saved_pct": 0.0, "base_deadhead_km": 0.0, "opt_deadhead_km": 0.0, "dh_saved_km": 0.0, "dh_saved_pct": 0.0, "base_duration_h": 0.08, "opt_duration_h": 0.08, "fuel_saved_l": 0.0, "co2_saved_kg": 0.0, "cost_saved_tl": 0.0, "duration_saved_hours": 0.0, "entry_street": "KARAHASANLI", "exit_street": "KARAHASANLI"}, {"name": "KARAPINAR", "slug": "karapinar", "day": "Pazartesi", "streets": 15, "center": [39.86857, 32.81735], "baseline_km": 10.71, "opt_km": 9.07, "dist_saved_km": 1.64, "dist_saved_pct": 15.3, "base_deadhead_km": 5.52, "opt_deadhead_km": 3.88, "dh_saved_km": 1.64, "dh_saved_pct": 29.7, "base_duration_h": 4.38, "opt_duration_h": 1.75, "fuel_saved_l": 0.62, "co2_saved_kg": 1.67, "cost_saved_tl": 27.72, "duration_saved_hours": 2.63, "entry_street": "1163.CADDE(18.CD)", "exit_street": "1184.SOKAK(274.SK)"}, {"name": "KARATAŞ", "slug": "karatas", "day": "Pazartesi", "streets": 2, "center": [39.81018, 32.88894], "baseline_km": 3.0, "opt_km": 3.0, "dist_saved_km": 0.0, "dist_saved_pct": 0.0, "base_deadhead_km": 1.0, "opt_deadhead_km": 1.0, "dh_saved_km": 0.0, "dh_saved_pct": 0.0, "base_duration_h": 0.52, "opt_duration_h": 0.52, "fuel_saved_l": 0.0, "co2_saved_kg": 0.0, "cost_saved_tl": 0.0, "duration_saved_hours": 0.0, "entry_street": "İSTİKLAL A CADDE", "exit_street": "İSTİKLAL B CADDE"}, {"name": "KAVAKLIDERE", "slug": "kavaklidere", "day": "Pazartesi", "streets": 23, "center": [39.91093, 32.85797], "baseline_km": 36.4, "opt_km": 28.5, "dist_saved_km": 7.9, "dist_saved_pct": 21.7, "base_deadhead_km": 19.03, "opt_deadhead_km": 11.13, "dh_saved_km": 7.9, "dh_saved_pct": 41.5, "base_duration_h": 5.61, "opt_duration_h": 4.86, "fuel_saved_l": 3.0, "co2_saved_kg": 8.04, "cost_saved_tl": 133.64, "duration_saved_hours": 0.75, "entry_street": "KONUR SK.", "exit_street": "BANKACI SK."}, {"name": "KAZIM ÖZALP", "slug": "kazim_ozalp", "day": "Pazartesi", "streets": 17, "center": [39.89236, 32.87055], "baseline_km": 19.51, "opt_km": 15.68, "dist_saved_km": 3.83, "dist_saved_pct": 19.6, "base_deadhead_km": 10.24, "opt_deadhead_km": 6.41, "dh_saved_km": 3.83, "dh_saved_pct": 37.4, "base_duration_h": 5.05, "opt_duration_h": 2.78, "fuel_saved_l": 1.45, "co2_saved_kg": 3.9, "cost_saved_tl": 64.71, "duration_saved_hours": 2.27, "entry_street": "REŞİT GALİP CD.", "exit_street": "FİLİSTİN CADDE"}, {"name": "KEKLİK PINARI", "slug": "keklik_pinari", "day": "Pazartesi", "streets": 29, "center": [39.86349, 32.82296], "baseline_km": 28.85, "opt_km": 20.16, "dist_saved_km": 8.69, "dist_saved_pct": 30.1, "base_deadhead_km": 15.57, "opt_deadhead_km": 6.88, "dh_saved_km": 8.69, "dh_saved_pct": 55.8, "base_duration_h": 5.57, "opt_duration_h": 4.01, "fuel_saved_l": 3.3, "co2_saved_kg": 8.85, "cost_saved_tl": 146.89, "duration_saved_hours": 1.56, "entry_street": "927.CADDE", "exit_street": "DİKMEN CD."}, {"name": "KIRKKONAKLAR", "slug": "kirkkonaklar", "day": "Pazartesi", "streets": 38, "center": [39.88948, 32.88672], "baseline_km": 34.19, "opt_km": 20.65, "dist_saved_km": 13.54, "dist_saved_pct": 39.6, "base_deadhead_km": 20.58, "opt_deadhead_km": 7.05, "dh_saved_km": 13.53, "dh_saved_pct": 65.7, "base_duration_h": 5.21, "opt_duration_h": 4.38, "fuel_saved_l": 5.14, "co2_saved_kg": 13.79, "cost_saved_tl": 228.86, "duration_saved_hours": 0.83, "entry_street": "ŞEMSETTİN GÜNALTAY CD.", "exit_street": "363.SOKAK(11.SK)"}, {"name": "KIZILAY", "slug": "kizilay", "day": "Pazartesi", "streets": 13, "center": [39.92292, 32.85101], "baseline_km": 9.63, "opt_km": 9.09, "dist_saved_km": 0.54, "dist_saved_pct": 5.6, "base_deadhead_km": 5.04, "opt_deadhead_km": 4.5, "dh_saved_km": 0.54, "dh_saved_pct": 10.7, "base_duration_h": 5.13, "opt_duration_h": 1.6, "fuel_saved_l": 0.21, "co2_saved_kg": 0.55, "cost_saved_tl": 9.12, "duration_saved_hours": 3.53, "entry_street": "ATATÜRK BULVARI", "exit_street": "ŞEHİT ADEM YAVUZ SK."}, {"name": "KIZILIRMAK", "slug": "kizilirmak", "day": "Pazartesi", "streets": 10, "center": [39.90246, 32.80897], "baseline_km": 13.31, "opt_km": 12.49, "dist_saved_km": 0.82, "dist_saved_pct": 6.2, "base_deadhead_km": 5.91, "opt_deadhead_km": 5.09, "dh_saved_km": 0.82, "dh_saved_pct": 13.9, "base_duration_h": 5.06, "opt_duration_h": 2.1, "fuel_saved_l": 0.31, "co2_saved_kg": 0.84, "cost_saved_tl": 13.89, "duration_saved_hours": 2.96, "entry_street": "1451/1 SOKAK", "exit_street": "1452.SOKAK(458.SK)"}, {"name": "KOCATEPE", "slug": "kocatepe", "day": "Pazartesi", "streets": 5, "center": [39.91923, 32.8592], "baseline_km": 5.03, "opt_km": 4.96, "dist_saved_km": 0.07, "dist_saved_pct": 1.4, "base_deadhead_km": 2.15, "opt_deadhead_km": 2.08, "dh_saved_km": 0.07, "dh_saved_pct": 3.3, "base_duration_h": 5.11, "opt_duration_h": 0.86, "fuel_saved_l": 0.03, "co2_saved_kg": 0.07, "cost_saved_tl": 1.18, "duration_saved_hours": 4.25, "entry_street": "HATAY SK.", "exit_street": "BAYINDIR  2 SK."}, {"name": "KONUTKENT", "slug": "konutkent", "day": "Pazartesi", "streets": 17, "center": [39.87667, 32.66167], "baseline_km": 29.07, "opt_km": 20.36, "dist_saved_km": 8.71, "dist_saved_pct": 30.0, "base_deadhead_km": 16.27, "opt_deadhead_km": 7.56, "dh_saved_km": 8.71, "dh_saved_pct": 53.5, "base_duration_h": 5.72, "opt_duration_h": 3.55, "fuel_saved_l": 3.31, "co2_saved_kg": 8.87, "cost_saved_tl": 147.28, "duration_saved_hours": 2.17, "entry_street": "2966. CADDE", "exit_street": "3012. SOKAK"}, {"name": "KORKUTREİS", "slug": "korkutreis", "day": "Pazartesi", "streets": 7, "center": [39.9259, 32.85131], "baseline_km": 6.14, "opt_km": 5.37, "dist_saved_km": 0.77, "dist_saved_pct": 12.5, "base_deadhead_km": 2.97, "opt_deadhead_km": 2.2, "dh_saved_km": 0.77, "dh_saved_pct": 25.9, "base_duration_h": 1.03, "opt_duration_h": 0.99, "fuel_saved_l": 0.29, "co2_saved_kg": 0.78, "cost_saved_tl": 12.98, "duration_saved_hours": 0.04, "entry_street": "CİHAN SK.", "exit_street": "YEŞİLIRMAK CAD."}, {"name": "KORU", "slug": "koru", "day": "Pazartesi", "streets": 28, "center": [39.88958, 32.6814], "baseline_km": 40.25, "opt_km": 30.4, "dist_saved_km": 9.85, "dist_saved_pct": 24.5, "base_deadhead_km": 21.66, "opt_deadhead_km": 11.81, "dh_saved_km": 9.85, "dh_saved_pct": 45.5, "base_duration_h": 6.4, "opt_duration_h": 5.31, "fuel_saved_l": 3.75, "co2_saved_kg": 10.04, "cost_saved_tl": 166.71, "duration_saved_hours": 1.09, "entry_street": "SÖĞÜT CADDE", "exit_street": "SEDİR SOKAK"}, {"name": "KÖMÜRCÜ", "slug": "komurcu", "day": "Cuma", "streets": 1, "center": [39.80973, 33.0094], "baseline_km": 5.76, "opt_km": 5.76, "dist_saved_km": 0.0, "dist_saved_pct": 0.0, "base_deadhead_km": 0.0, "opt_deadhead_km": 0.0, "dh_saved_km": 0.0, "dh_saved_pct": 0.0, "base_duration_h": 1.19, "opt_duration_h": 1.19, "fuel_saved_l": 0.0, "co2_saved_kg": 0.0, "cost_saved_tl": 0.0, "duration_saved_hours": 0.0, "entry_street": "KÜME EVLERİ", "exit_street": "KÜME EVLERİ"}, {"name": "KÜLTÜR", "slug": "kultur", "day": "Pazartesi", "streets": 7, "center": [39.91992, 32.86144], "baseline_km": 6.28, "opt_km": 5.99, "dist_saved_km": 0.29, "dist_saved_pct": 4.6, "base_deadhead_km": 2.88, "opt_deadhead_km": 2.59, "dh_saved_km": 0.29, "dh_saved_pct": 10.1, "base_duration_h": 4.69, "opt_duration_h": 1.06, "fuel_saved_l": 0.11, "co2_saved_kg": 0.3, "cost_saved_tl": 4.86, "duration_saved_hours": 3.63, "entry_street": "YÜKSEL CD.", "exit_street": "DR.MEDİHA ELDEM SK."}, {"name": "KÜÇÜKESAT", "slug": "kucukesat", "day": "Pazartesi", "streets": 4, "center": [39.9092, 32.86693], "baseline_km": 4.81, "opt_km": 4.81, "dist_saved_km": 0.0, "dist_saved_pct": 0.0, "base_deadhead_km": 1.83, "opt_deadhead_km": 1.83, "dh_saved_km": 0.0, "dh_saved_pct": 0.0, "base_duration_h": 3.12, "opt_duration_h": 0.83, "fuel_saved_l": 0.0, "co2_saved_kg": 0.0, "cost_saved_tl": 0.0, "duration_saved_hours": 2.29, "entry_street": "BAŞAK SK.", "exit_street": "BELLİGÜN CD."}, {"name": "MALAZGİRT", "slug": "malazgirt", "day": "Pazartesi", "streets": 17, "center": [39.8679, 32.83019], "baseline_km": 18.85, "opt_km": 13.44, "dist_saved_km": 5.41, "dist_saved_pct": 28.7, "base_deadhead_km": 11.05, "opt_deadhead_km": 5.63, "dh_saved_km": 5.42, "dh_saved_pct": 49.0, "base_duration_h": 2.74, "opt_duration_h": 2.44, "fuel_saved_l": 2.05, "co2_saved_kg": 5.51, "cost_saved_tl": 91.51, "duration_saved_hours": 0.3, "entry_street": "1006.CADDE(6.CD)", "exit_street": "953.SOKAK(10.SK)"}, {"name": "MALTEPE", "slug": "maltepe", "day": "Pazartesi", "streets": 16, "center": [39.92377, 32.8426], "baseline_km": 20.8, "opt_km": 16.1, "dist_saved_km": 4.7, "dist_saved_pct": 22.6, "base_deadhead_km": 12.35, "opt_deadhead_km": 7.65, "dh_saved_km": 4.7, "dh_saved_pct": 38.1, "base_duration_h": 2.91, "opt_duration_h": 2.65, "fuel_saved_l": 1.78, "co2_saved_kg": 4.79, "cost_saved_tl": 79.51, "duration_saved_hours": 0.26, "entry_street": "GENÇLİK CD.", "exit_street": "KIRAĞI SK."}, {"name": "MEBUSEVLERİ", "slug": "mebusevleri", "day": "Pazartesi", "streets": 7, "center": [39.93198, 32.83366], "baseline_km": 4.44, "opt_km": 4.13, "dist_saved_km": 0.31, "dist_saved_pct": 7.0, "base_deadhead_km": 2.19, "opt_deadhead_km": 1.88, "dh_saved_km": 0.31, "dh_saved_pct": 14.2, "base_duration_h": 2.62, "opt_duration_h": 0.79, "fuel_saved_l": 0.12, "co2_saved_kg": 0.31, "cost_saved_tl": 5.21, "duration_saved_hours": 1.83, "entry_street": "ANIT CD.", "exit_street": "SÜSLÜ SK."}, {"name": "METİN AKKUŞ", "slug": "metin_akkus", "day": "Pazartesi", "streets": 3, "center": [39.86991, 32.84323], "baseline_km": 1.1, "opt_km": 1.1, "dist_saved_km": 0.0, "dist_saved_pct": 0.0, "base_deadhead_km": 0.16, "opt_deadhead_km": 0.16, "dh_saved_km": 0.0, "dh_saved_pct": 0.0, "base_duration_h": 0.58, "opt_duration_h": 0.3, "fuel_saved_l": 0.0, "co2_saved_kg": 0.0, "cost_saved_tl": 0.0, "duration_saved_hours": 0.28, "entry_street": "772.CADDE(4.SK)", "exit_street": "773.CADDE(5.SK)"}, {"name": "METİN OKTAY", "slug": "metin_oktay", "day": "Pazartesi", "streets": 4, "center": [39.90848, 32.87549], "baseline_km": 2.1, "opt_km": 2.04, "dist_saved_km": 0.06, "dist_saved_pct": 2.9, "base_deadhead_km": 1.02, "opt_deadhead_km": 0.96, "dh_saved_km": 0.06, "dh_saved_pct": 5.9, "base_duration_h": 0.58, "opt_duration_h": 0.4, "fuel_saved_l": 0.02, "co2_saved_kg": 0.05, "cost_saved_tl": 0.94, "duration_saved_hours": 0.18, "entry_street": "KEMAH CADDE", "exit_street": "NARMAN CADDE"}, {"name": "MEŞRUTİYET", "slug": "mesrutiyet", "day": "Cuma", "streets": 1, "center": [39.91544, 32.85569], "baseline_km": 0.47, "opt_km": 0.47, "dist_saved_km": 0.0, "dist_saved_pct": 0.0, "base_deadhead_km": 0.0, "opt_deadhead_km": 0.0, "dh_saved_km": 0.0, "dh_saved_pct": 0.0, "base_duration_h": 0.13, "opt_duration_h": 0.13, "fuel_saved_l": 0.0, "co2_saved_kg": 0.0, "cost_saved_tl": 0.0, "duration_saved_hours": 0.0, "entry_street": "KARANFİL SK.", "exit_street": "KARANFİL SK."}, {"name": "MUHSİN ERTUĞRUL", "slug": "muhsin_ertugrul", "day": "Pazartesi", "streets": 5, "center": [39.90999, 32.86761], "baseline_km": 8.94, "opt_km": 7.78, "dist_saved_km": 1.16, "dist_saved_pct": 13.0, "base_deadhead_km": 3.26, "opt_deadhead_km": 2.09, "dh_saved_km": 1.17, "dh_saved_pct": 35.9, "base_duration_h": 4.07, "opt_duration_h": 1.42, "fuel_saved_l": 0.45, "co2_saved_kg": 1.18, "cost_saved_tl": 19.66, "duration_saved_hours": 2.65, "entry_street": "BÜLBÜL SK.", "exit_street": "BALLIBABA SK."}, {"name": "MURAT", "slug": "murat", "day": "Pazartesi", "streets": 6, "center": [39.9016, 32.87661], "baseline_km": 4.07, "opt_km": 3.67, "dist_saved_km": 0.4, "dist_saved_pct": 9.8, "base_deadhead_km": 1.85, "opt_deadhead_km": 1.45, "dh_saved_km": 0.4, "dh_saved_pct": 21.6, "base_duration_h": 2.15, "opt_duration_h": 0.72, "fuel_saved_l": 0.16, "co2_saved_kg": 0.4, "cost_saved_tl": 6.77, "duration_saved_hours": 1.43, "entry_street": "GEZEGEN SK.", "exit_street": "SAMATYA SK."}, {"name": "MUSTAFA KEMAL", "slug": "mustafa_kemal", "day": "Pazartesi", "streets": 27, "center": [39.91242, 32.77095], "baseline_km": 39.77, "opt_km": 31.68, "dist_saved_km": 8.09, "dist_saved_pct": 20.3, "base_deadhead_km": 21.01, "opt_deadhead_km": 12.91, "dh_saved_km": 8.1, "dh_saved_pct": 38.6, "base_duration_h": 7.84, "opt_duration_h": 5.37, "fuel_saved_l": 3.07, "co2_saved_kg": 8.25, "cost_saved_tl": 136.86, "duration_saved_hours": 2.47, "entry_street": "İSMAİL KARAKAYA CADDE", "exit_street": "2159. CADDE"}, {"name": "MUTLUKENT", "slug": "mutlukent", "day": "Pazartesi", "streets": 66, "center": [39.89242, 32.71272], "baseline_km": 113.97, "opt_km": 50.59, "dist_saved_km": 63.38, "dist_saved_pct": 55.6, "base_deadhead_km": 83.01, "opt_deadhead_km": 19.63, "dh_saved_km": 63.38, "dh_saved_pct": 76.4, "base_duration_h": 13.01, "opt_duration_h": 9.48, "fuel_saved_l": 24.08, "co2_saved_kg": 64.54, "cost_saved_tl": 1071.75, "duration_saved_hours": 3.53, "entry_street": "ANGORA BULVARI", "exit_street": "1918.SOKAK"}, {"name": "MÜRSEL ULUÇ", "slug": "mursel_uluc", "day": "Pazartesi", "streets": 24, "center": [39.86141, 32.83313], "baseline_km": 24.02, "opt_km": 18.02, "dist_saved_km": 6.0, "dist_saved_pct": 25.0, "base_deadhead_km": 11.9, "opt_deadhead_km": 5.9, "dh_saved_km": 6.0, "dh_saved_pct": 50.4, "base_duration_h": 4.67, "opt_duration_h": 3.55, "fuel_saved_l": 2.28, "co2_saved_kg": 6.12, "cost_saved_tl": 101.5, "duration_saved_hours": 1.12, "entry_street": "950.CADDE(119.SK)", "exit_street": "983.SOKAK(110.SK)"}, {"name": "MİMAR SİNAN", "slug": "mimar_sinan", "day": "Cuma", "streets": 4, "center": [39.9137, 32.87142], "baseline_km": 5.39, "opt_km": 4.19, "dist_saved_km": 1.2, "dist_saved_pct": 22.3, "base_deadhead_km": 3.15, "opt_deadhead_km": 1.96, "dh_saved_km": 1.19, "dh_saved_pct": 37.8, "base_duration_h": 2.04, "opt_duration_h": 0.69, "fuel_saved_l": 0.46, "co2_saved_kg": 1.22, "cost_saved_tl": 20.28, "duration_saved_hours": 1.35, "entry_street": "İNCESU CD.", "exit_street": "118.SOKAK(17.SK)"}, {"name": "NACİ ÇAKIR", "slug": "naci_cakir", "day": "Pazartesi", "streets": 13, "center": [39.87622, 32.84216], "baseline_km": 11.6, "opt_km": 9.39, "dist_saved_km": 2.21, "dist_saved_pct": 19.1, "base_deadhead_km": 5.74, "opt_deadhead_km": 3.53, "dh_saved_km": 2.21, "dh_saved_pct": 38.5, "base_duration_h": 3.6, "opt_duration_h": 1.8, "fuel_saved_l": 0.84, "co2_saved_kg": 2.25, "cost_saved_tl": 37.4, "duration_saved_hours": 1.8, "entry_street": "SİNAN CD.", "exit_street": "756.CADDE(4.SK)"}, {"name": "NAMIK KEMAL", "slug": "namik_kemal", "day": "Pazartesi", "streets": 4, "center": [39.91936, 32.84928], "baseline_km": 2.34, "opt_km": 2.34, "dist_saved_km": 0.0, "dist_saved_pct": 0.0, "base_deadhead_km": 0.91, "opt_deadhead_km": 0.91, "dh_saved_km": 0.0, "dh_saved_pct": 0.0, "base_duration_h": 0.47, "opt_duration_h": 0.47, "fuel_saved_l": 0.0, "co2_saved_kg": 0.0, "cost_saved_tl": 0.0, "duration_saved_hours": 0.0, "entry_street": "KUMRULAR CD.", "exit_street": "95.CADDE(3.CD)"}, {"name": "NASUH AKAR", "slug": "nasuh_akar", "day": "Pazartesi", "streets": 10, "center": [39.9079, 32.82201], "baseline_km": 11.12, "opt_km": 8.89, "dist_saved_km": 2.23, "dist_saved_pct": 20.1, "base_deadhead_km": 5.71, "opt_deadhead_km": 3.47, "dh_saved_km": 2.24, "dh_saved_pct": 39.2, "base_duration_h": 1.79, "opt_duration_h": 1.61, "fuel_saved_l": 0.85, "co2_saved_kg": 2.28, "cost_saved_tl": 37.82, "duration_saved_hours": 0.18, "entry_street": "1405.CADDE(24.SK)", "exit_street": "SÜLEYMAN HACIABDULLAHOĞLU CD."}, {"name": "ORAN", "slug": "oran", "day": "Pazartesi", "streets": 5, "center": [39.84718, 32.83199], "baseline_km": 4.72, "opt_km": 4.47, "dist_saved_km": 0.25, "dist_saved_pct": 5.3, "base_deadhead_km": 1.66, "opt_deadhead_km": 1.42, "dh_saved_km": 0.24, "dh_saved_pct": 14.5, "base_duration_h": 2.33, "opt_duration_h": 0.86, "fuel_saved_l": 0.09, "co2_saved_kg": 0.24, "cost_saved_tl": 4.11, "duration_saved_hours": 1.47, "entry_street": "TURAN GÜNEŞ BULVARI", "exit_street": "KUDÜS CADDESİ"}, {"name": "ORTA İMRAHOR", "slug": "orta_imrahor", "day": "Cuma", "streets": 2, "center": [39.86214, 32.87789], "baseline_km": 0.07, "opt_km": 0.07, "dist_saved_km": 0.0, "dist_saved_pct": 0.0, "base_deadhead_km": 0.02, "opt_deadhead_km": 0.02, "dh_saved_km": 0.0, "dh_saved_pct": 0.0, "base_duration_h": 0.08, "opt_duration_h": 0.08, "fuel_saved_l": 0.0, "co2_saved_kg": 0.0, "cost_saved_tl": 0.0, "duration_saved_hours": 0.0, "entry_street": "IMARLI", "exit_street": "KÜMEEVLERİ"}, {"name": "OSMAN TEMİZ", "slug": "osman_temiz", "day": "Pazartesi", "streets": 14, "center": [39.87177, 32.83744], "baseline_km": 17.46, "opt_km": 11.88, "dist_saved_km": 5.58, "dist_saved_pct": 32.0, "base_deadhead_km": 8.35, "opt_deadhead_km": 2.77, "dh_saved_km": 5.58, "dh_saved_pct": 66.8, "base_duration_h": 5.27, "opt_duration_h": 2.44, "fuel_saved_l": 2.12, "co2_saved_kg": 5.68, "cost_saved_tl": 94.34, "duration_saved_hours": 2.83, "entry_street": "1030.CADDE(39.SK)", "exit_street": "DİKMEN CD."}, {"name": "OĞUZLAR", "slug": "oguzlar", "day": "Pazartesi", "streets": 25, "center": [39.90115, 32.8181], "baseline_km": 22.96, "opt_km": 18.34, "dist_saved_km": 4.62, "dist_saved_pct": 20.1, "base_deadhead_km": 12.33, "opt_deadhead_km": 7.71, "dh_saved_km": 4.62, "dh_saved_pct": 37.5, "base_duration_h": 3.65, "opt_duration_h": 3.39, "fuel_saved_l": 1.76, "co2_saved_kg": 4.71, "cost_saved_tl": 78.12, "duration_saved_hours": 0.26, "entry_street": "1379.SOKAK(45.SK)", "exit_street": "1395.CADDE(35.SK)"}, {"name": "PROF. DR. AHMET TANER KIŞLALI", "slug": "prof_dr_ahmet_taner_kislali", "day": "Pazartesi", "streets": 43, "center": [39.86906, 32.6948], "baseline_km": 41.87, "opt_km": 28.34, "dist_saved_km": 13.53, "dist_saved_pct": 32.3, "base_deadhead_km": 23.75, "opt_deadhead_km": 10.22, "dh_saved_km": 13.53, "dh_saved_pct": 57.0, "base_duration_h": 6.54, "opt_duration_h": 5.62, "fuel_saved_l": 5.14, "co2_saved_kg": 13.78, "cost_saved_tl": 228.89, "duration_saved_hours": 0.92, "entry_street": "2742/1. SOKAK", "exit_street": "2776. SOKAK"}, {"name": "REMZİ OĞUZ ARIK", "slug": "remzi_oguz_arik", "day": "Pazartesi", "streets": 7, "center": [39.90381, 32.85628], "baseline_km": 11.16, "opt_km": 9.71, "dist_saved_km": 1.45, "dist_saved_pct": 13.0, "base_deadhead_km": 5.19, "opt_deadhead_km": 3.73, "dh_saved_km": 1.46, "dh_saved_pct": 28.1, "base_duration_h": 4.98, "opt_duration_h": 1.64, "fuel_saved_l": 0.55, "co2_saved_kg": 1.48, "cost_saved_tl": 24.57, "duration_saved_hours": 3.34, "entry_street": "TUNUS CD.", "exit_street": "BÜLTEN CADDE"}, {"name": "SANCAK", "slug": "sancak", "day": "Pazartesi", "streets": 29, "center": [39.86991, 32.86468], "baseline_km": 28.03, "opt_km": 18.46, "dist_saved_km": 9.57, "dist_saved_pct": 34.1, "base_deadhead_km": 15.82, "opt_deadhead_km": 6.25, "dh_saved_km": 9.57, "dh_saved_pct": 60.5, "base_duration_h": 5.01, "opt_duration_h": 3.76, "fuel_saved_l": 3.63, "co2_saved_kg": 9.75, "cost_saved_tl": 161.83, "duration_saved_hours": 1.25, "entry_street": "526.CADDE(261.SK)", "exit_street": "512.SOKAK(206.SK)"}, {"name": "SAĞLIK", "slug": "saglik", "day": "Pazartesi", "streets": 15, "center": [39.92604, 32.8587], "baseline_km": 16.98, "opt_km": 13.82, "dist_saved_km": 3.16, "dist_saved_pct": 18.6, "base_deadhead_km": 10.16, "opt_deadhead_km": 7.0, "dh_saved_km": 3.16, "dh_saved_pct": 31.1, "base_duration_h": 3.55, "opt_duration_h": 2.25, "fuel_saved_l": 1.2, "co2_saved_kg": 3.23, "cost_saved_tl": 53.56, "duration_saved_hours": 1.3, "entry_street": "TUNA CD.", "exit_street": "CELAL BAYAR"}, {"name": "SEYRANBAĞLARI", "slug": "seyranbaglari", "day": "Pazartesi", "streets": 6, "center": [39.91441, 32.86765], "baseline_km": 11.93, "opt_km": 11.27, "dist_saved_km": 0.66, "dist_saved_pct": 5.5, "base_deadhead_km": 5.47, "opt_deadhead_km": 4.81, "dh_saved_km": 0.66, "dh_saved_pct": 12.1, "base_duration_h": 4.82, "opt_duration_h": 1.76, "fuel_saved_l": 0.25, "co2_saved_kg": 0.68, "cost_saved_tl": 11.19, "duration_saved_hours": 3.06, "entry_street": "BAĞLAR CD.", "exit_street": "BALLIBABA SK."}, {"name": "SOKULLU MEHMET PAŞA", "slug": "sokullu_mehmet_pasa", "day": "Pazartesi", "streets": 7, "center": [39.89049, 32.83422], "baseline_km": 11.32, "opt_km": 8.35, "dist_saved_km": 2.97, "dist_saved_pct": 26.2, "base_deadhead_km": 5.85, "opt_deadhead_km": 2.89, "dh_saved_km": 2.96, "dh_saved_pct": 50.6, "base_duration_h": 4.69, "opt_duration_h": 1.49, "fuel_saved_l": 1.13, "co2_saved_kg": 3.02, "cost_saved_tl": 50.14, "duration_saved_hours": 3.2, "entry_street": "BÜKÜLMEZ CADDE", "exit_street": "TEVFİK FİKRET CD."}, {"name": "SÖĞÜTÖZÜ", "slug": "sogutozu", "day": "Pazartesi", "streets": 12, "center": [39.91279, 32.79643], "baseline_km": 21.82, "opt_km": 20.27, "dist_saved_km": 1.55, "dist_saved_pct": 7.1, "base_deadhead_km": 10.86, "opt_deadhead_km": 9.31, "dh_saved_km": 1.55, "dh_saved_pct": 14.3, "base_duration_h": 7.66, "opt_duration_h": 3.11, "fuel_saved_l": 0.59, "co2_saved_kg": 1.58, "cost_saved_tl": 26.15, "duration_saved_hours": 4.55, "entry_street": "ALİ GİRDAP SOKAK(2169.SOK)", "exit_street": "2170 SOKAK"}, {"name": "TINAZTEPE", "slug": "tinaztepe", "day": "Pazartesi", "streets": 2, "center": [39.91345, 32.86631], "baseline_km": 0.8, "opt_km": 0.8, "dist_saved_km": 0.0, "dist_saved_pct": 0.0, "base_deadhead_km": 0.3, "opt_deadhead_km": 0.3, "dh_saved_km": 0.0, "dh_saved_pct": 0.0, "base_duration_h": 4.1, "opt_duration_h": 0.18, "fuel_saved_l": 0.0, "co2_saved_kg": 0.0, "cost_saved_tl": 0.0, "duration_saved_hours": 3.92, "entry_street": "TINAZTEPE SK.", "exit_street": "Ş. LÜTFÜ GÜN SOKAK"}, {"name": "TOHUMLAR", "slug": "tohumlar", "day": "Pazartesi", "streets": 1, "center": [39.73622, 32.88772], "baseline_km": 2.84, "opt_km": 2.84, "dist_saved_km": 0.0, "dist_saved_pct": 0.0, "base_deadhead_km": 0.0, "opt_deadhead_km": 0.0, "dh_saved_km": 0.0, "dh_saved_pct": 0.0, "base_duration_h": 0.6, "opt_duration_h": 0.6, "fuel_saved_l": 0.0, "co2_saved_kg": 0.0, "cost_saved_tl": 0.0, "duration_saved_hours": 0.0, "entry_street": "KÜMEEVLERİ", "exit_street": "KÜMEEVLERİ"}, {"name": "TOPRAKLIK", "slug": "topraklik", "day": "Cuma", "streets": 3, "center": [39.92102, 32.86571], "baseline_km": 0.2, "opt_km": 0.2, "dist_saved_km": 0.0, "dist_saved_pct": 0.0, "base_deadhead_km": 0.11, "opt_deadhead_km": 0.11, "dh_saved_km": 0.0, "dh_saved_pct": 0.0, "base_duration_h": 0.33, "opt_duration_h": 0.12, "fuel_saved_l": 0.0, "co2_saved_kg": 0.0, "cost_saved_tl": 0.0, "duration_saved_hours": 0.21, "entry_street": "ÇAMKORU CADDE", "exit_street": "YALVAÇ SK."}, {"name": "UMUT", "slug": "umut", "day": "Pazartesi", "streets": 13, "center": [39.90508, 32.8747], "baseline_km": 16.76, "opt_km": 14.9, "dist_saved_km": 1.86, "dist_saved_pct": 11.1, "base_deadhead_km": 7.87, "opt_deadhead_km": 6.01, "dh_saved_km": 1.86, "dh_saved_pct": 23.6, "base_duration_h": 5.59, "opt_duration_h": 2.54, "fuel_saved_l": 0.71, "co2_saved_kg": 1.89, "cost_saved_tl": 31.45, "duration_saved_hours": 3.05, "entry_street": "SEMBOL CADDE", "exit_street": "BAĞLAR CD."}, {"name": "YAKUPABDAL", "slug": "yakupabdal", "day": "Perşembe", "streets": 3, "center": [39.78432, 32.88621], "baseline_km": 7.95, "opt_km": 7.95, "dist_saved_km": 0.0, "dist_saved_pct": 0.0, "base_deadhead_km": 2.41, "opt_deadhead_km": 2.41, "dh_saved_km": 0.0, "dh_saved_pct": 0.0, "base_duration_h": 1.34, "opt_duration_h": 1.34, "fuel_saved_l": 0.0, "co2_saved_kg": 0.0, "cost_saved_tl": 0.0, "duration_saved_hours": 0.0, "entry_street": "IMARLI", "exit_street": "KÜMEEVLERİ"}, {"name": "YAYLA", "slug": "yayla", "day": "Pazartesi", "streets": 1, "center": [39.68929, 33.01609], "baseline_km": 0.11, "opt_km": 0.11, "dist_saved_km": 0.0, "dist_saved_pct": 0.0, "base_deadhead_km": 0.0, "opt_deadhead_km": 0.0, "dh_saved_km": 0.0, "dh_saved_pct": 0.0, "base_duration_h": 0.06, "opt_duration_h": 0.06, "fuel_saved_l": 0.0, "co2_saved_kg": 0.0, "cost_saved_tl": 0.0, "duration_saved_hours": 0.0, "entry_street": "YAYLA", "exit_street": "YAYLA"}, {"name": "YAŞAMKENT", "slug": "yasamkent", "day": "Pazartesi", "streets": 100, "center": [39.86596, 32.65215], "baseline_km": 138.3, "opt_km": 67.57, "dist_saved_km": 70.73, "dist_saved_pct": 51.1, "base_deadhead_km": 93.7, "opt_deadhead_km": 22.97, "dh_saved_km": 70.73, "dh_saved_pct": 75.5, "base_duration_h": 17.46, "opt_duration_h": 13.53, "fuel_saved_l": 26.87, "co2_saved_kg": 72.03, "cost_saved_tl": 1196.01, "duration_saved_hours": 3.93, "entry_street": "DUMLUPINAR BULVARI", "exit_street": "3282. SOKAK"}, {"name": "YEŞİLKENT (MÜHYE)", "slug": "yesilkent_muhye", "day": "Pazar", "streets": 17, "center": [39.82742, 32.823], "baseline_km": 12.64, "opt_km": 8.03, "dist_saved_km": 4.61, "dist_saved_pct": 36.5, "base_deadhead_km": 9.65, "opt_deadhead_km": 5.04, "dh_saved_km": 4.61, "dh_saved_pct": 47.8, "base_duration_h": 5.79, "opt_duration_h": 1.45, "fuel_saved_l": 1.75, "co2_saved_kg": 4.7, "cost_saved_tl": 77.94, "duration_saved_hours": 4.34, "entry_street": "555.CADDE(2.CD)", "exit_street": "İMRAHOR VADİSİ MİLLET BAHÇESİ"}, {"name": "YILDIZEVLER", "slug": "yildizevler", "day": "Pazartesi", "streets": 24, "center": [39.87723, 32.85684], "baseline_km": 28.1, "opt_km": 22.07, "dist_saved_km": 6.03, "dist_saved_pct": 21.5, "base_deadhead_km": 15.72, "opt_deadhead_km": 9.69, "dh_saved_km": 6.03, "dh_saved_pct": 38.4, "base_duration_h": 5.42, "opt_duration_h": 3.81, "fuel_saved_l": 2.29, "co2_saved_kg": 6.14, "cost_saved_tl": 101.93, "duration_saved_hours": 1.61, "entry_street": "716.SOKAK(81.SK)", "exit_street": "JOSE MARTİ CD.(21.SK)"}, {"name": "YUKARI BAHÇELİEVLER", "slug": "yukari_bahcelievler", "day": "Pazartesi", "streets": 23, "center": [39.9217, 32.82874], "baseline_km": 20.58, "opt_km": 15.57, "dist_saved_km": 5.01, "dist_saved_pct": 24.3, "base_deadhead_km": 9.86, "opt_deadhead_km": 4.85, "dh_saved_km": 5.01, "dh_saved_pct": 50.8, "base_duration_h": 7.69, "opt_duration_h": 3.18, "fuel_saved_l": 1.9, "co2_saved_kg": 5.1, "cost_saved_tl": 84.72, "duration_saved_hours": 4.51, "entry_street": "AKDENİZ CD.", "exit_street": "M.FEVZİ ÇAKMAK CD."}, {"name": "YUKARI DİKMEN", "slug": "yukari_dikmen", "day": "Pazartesi", "streets": 20, "center": [39.8587, 32.84742], "baseline_km": 36.78, "opt_km": 19.71, "dist_saved_km": 17.07, "dist_saved_pct": 46.4, "base_deadhead_km": 23.78, "opt_deadhead_km": 6.71, "dh_saved_km": 17.07, "dh_saved_pct": 71.8, "base_duration_h": 5.66, "opt_duration_h": 3.64, "fuel_saved_l": 6.49, "co2_saved_kg": 17.38, "cost_saved_tl": 288.65, "duration_saved_hours": 2.02, "entry_street": "TURAN GÜNEŞ BULVARI", "exit_street": "ŞEHİT ALİ BAŞPINAR SK."}, {"name": "YUKARI ÖVEÇLER", "slug": "yukari_ovecler", "day": "Pazartesi", "streets": 20, "center": [39.88798, 32.8217], "baseline_km": 13.19, "opt_km": 10.15, "dist_saved_km": 3.04, "dist_saved_pct": 23.0, "base_deadhead_km": 7.22, "opt_deadhead_km": 4.17, "dh_saved_km": 3.05, "dh_saved_pct": 42.2, "base_duration_h": 4.32, "opt_duration_h": 2.09, "fuel_saved_l": 1.15, "co2_saved_kg": 3.1, "cost_saved_tl": 51.47, "duration_saved_hours": 2.23, "entry_street": "1235.CADDE(11.CD)", "exit_street": "1290.SOKAK(127.SK)"}, {"name": "YÜCETEPE", "slug": "yucetepe", "day": "Pazartesi", "streets": 7, "center": [39.92107, 32.84066], "baseline_km": 10.32, "opt_km": 9.34, "dist_saved_km": 0.98, "dist_saved_pct": 9.5, "base_deadhead_km": 5.13, "opt_deadhead_km": 4.16, "dh_saved_km": 0.97, "dh_saved_pct": 18.9, "base_duration_h": 4.16, "opt_duration_h": 1.5, "fuel_saved_l": 0.37, "co2_saved_kg": 1.0, "cost_saved_tl": 16.48, "duration_saved_hours": 2.66, "entry_street": "SPOR PARK CADDE", "exit_street": "86.CADDE(9.SK)"}, {"name": "ZAFERTEPE", "slug": "zafertepe", "day": "Pazartesi", "streets": 4, "center": [39.90816, 32.86905], "baseline_km": 2.23, "opt_km": 1.87, "dist_saved_km": 0.36, "dist_saved_pct": 16.1, "base_deadhead_km": 1.76, "opt_deadhead_km": 1.41, "dh_saved_km": 0.35, "dh_saved_pct": 19.9, "base_duration_h": 1.8, "opt_duration_h": 0.3, "fuel_saved_l": 0.14, "co2_saved_kg": 0.36, "cost_saved_tl": 6.05, "duration_saved_hours": 1.5, "entry_street": "DERVİŞ ÖZDEMİR CADDESİ(158.CADDE)", "exit_street": "151.SOKAK(13.SK)"}, {"name": "ÇAMLITEPE", "slug": "camlitepe", "day": "Pazartesi", "streets": 9, "center": [39.92552, 32.87099], "baseline_km": 5.79, "opt_km": 5.66, "dist_saved_km": 0.13, "dist_saved_pct": 2.2, "base_deadhead_km": 2.56, "opt_deadhead_km": 2.43, "dh_saved_km": 0.13, "dh_saved_pct": 5.1, "base_duration_h": 3.32, "opt_duration_h": 1.08, "fuel_saved_l": 0.05, "co2_saved_kg": 0.14, "cost_saved_tl": 2.2, "duration_saved_hours": 2.24, "entry_street": "DEDE EFENDİ CADDE", "exit_street": "ŞEHİT GÜLERSİN SK."}, {"name": "ÇANKAYA", "slug": "cankaya", "day": "Pazartesi", "streets": 21, "center": [39.89083, 32.85817], "baseline_km": 31.49, "opt_km": 24.63, "dist_saved_km": 6.86, "dist_saved_pct": 21.8, "base_deadhead_km": 18.11, "opt_deadhead_km": 11.24, "dh_saved_km": 6.87, "dh_saved_pct": 37.9, "base_duration_h": 5.09, "opt_duration_h": 4.0, "fuel_saved_l": 2.61, "co2_saved_kg": 6.99, "cost_saved_tl": 116.14, "duration_saved_hours": 1.09, "entry_street": "SİMON BOLIVAR CADDE", "exit_street": "FARABİ SK."}, {"name": "ÇAVUŞLU", "slug": "cavuslu", "day": "Pazartesi", "streets": 1, "center": [39.64872, 33.05138], "baseline_km": 0.35, "opt_km": 0.35, "dist_saved_km": 0.0, "dist_saved_pct": 0.0, "base_deadhead_km": 0.0, "opt_deadhead_km": 0.0, "dh_saved_km": 0.0, "dh_saved_pct": 0.0, "base_duration_h": 0.1, "opt_duration_h": 0.1, "fuel_saved_l": 0.0, "co2_saved_kg": 0.0, "cost_saved_tl": 0.0, "duration_saved_hours": 0.0, "entry_street": "ÇAVUŞLU KÜMEEVLERİ", "exit_street": "ÇAVUŞLU KÜMEEVLERİ"}, {"name": "ÇAYYOLU", "slug": "cayyolu", "day": "Pazartesi", "streets": 21, "center": [39.88385, 32.69607], "baseline_km": 37.02, "opt_km": 27.62, "dist_saved_km": 9.4, "dist_saved_pct": 25.4, "base_deadhead_km": 21.6, "opt_deadhead_km": 12.19, "dh_saved_km": 9.41, "dh_saved_pct": 43.6, "base_duration_h": 6.49, "opt_duration_h": 4.46, "fuel_saved_l": 3.58, "co2_saved_kg": 9.58, "cost_saved_tl": 159.0, "duration_saved_hours": 2.03, "entry_street": "AHMET VEHBİ KOÇ CADDE", "exit_street": "2709. SOKAK"}, {"name": "ÇUKURAMBAR", "slug": "cukurambar", "day": "Pazartesi", "streets": 18, "center": [39.90185, 32.80394], "baseline_km": 29.85, "opt_km": 26.07, "dist_saved_km": 3.78, "dist_saved_pct": 12.7, "base_deadhead_km": 13.38, "opt_deadhead_km": 9.6, "dh_saved_km": 3.78, "dh_saved_pct": 28.3, "base_duration_h": 6.36, "opt_duration_h": 4.43, "fuel_saved_l": 1.43, "co2_saved_kg": 3.85, "cost_saved_tl": 63.85, "duration_saved_hours": 1.93, "entry_street": "BUDAPEŞTE CAD(1429.CAD)", "exit_street": "DUMLUPINAR BULVARI"}, {"name": "ÇİĞDEM", "slug": "cigdem", "day": "Pazartesi", "streets": 28, "center": [39.88419, 32.80243], "baseline_km": 28.94, "opt_km": 18.15, "dist_saved_km": 10.79, "dist_saved_pct": 37.3, "base_deadhead_km": 17.61, "opt_deadhead_km": 6.82, "dh_saved_km": 10.79, "dh_saved_pct": 61.3, "base_duration_h": 5.08, "opt_duration_h": 3.58, "fuel_saved_l": 4.1, "co2_saved_kg": 10.98, "cost_saved_tl": 182.37, "duration_saved_hours": 1.5, "entry_street": "ŞEHİT MEHMET RASİH SOKAK(1588.SK)", "exit_street": "1561.CADDE(357.SK)"}, {"name": "ÖNCEBECİ", "slug": "oncebeci", "day": "Pazartesi", "streets": 9, "center": [39.92865, 32.87096], "baseline_km": 3.15, "opt_km": 2.81, "dist_saved_km": 0.34, "dist_saved_pct": 10.8, "base_deadhead_km": 2.67, "opt_deadhead_km": 2.34, "dh_saved_km": 0.33, "dh_saved_pct": 12.4, "base_duration_h": 4.42, "opt_duration_h": 0.53, "fuel_saved_l": 0.13, "co2_saved_kg": 0.34, "cost_saved_tl": 5.67, "duration_saved_hours": 3.89, "entry_street": "ZİYA GÖKALP CD.", "exit_street": "KIBRIS CD."}, {"name": "ÖVEÇLER", "slug": "ovecler", "day": "Pazartesi", "streets": 8, "center": [39.88547, 32.83238], "baseline_km": 10.09, "opt_km": 8.95, "dist_saved_km": 1.14, "dist_saved_pct": 11.3, "base_deadhead_km": 4.86, "opt_deadhead_km": 3.72, "dh_saved_km": 1.14, "dh_saved_pct": 23.5, "base_duration_h": 3.48, "opt_duration_h": 1.52, "fuel_saved_l": 0.43, "co2_saved_kg": 1.16, "cost_saved_tl": 19.24, "duration_saved_hours": 1.96, "entry_street": "ŞEFTALİ CADDE", "exit_street": "1335.CADDE(26.SK)"}, {"name": "ÜMİT", "slug": "umit", "day": "Pazartesi", "streets": 40, "center": [39.89602, 32.69806], "baseline_km": 47.65, "opt_km": 28.34, "dist_saved_km": 19.31, "dist_saved_pct": 40.5, "base_deadhead_km": 30.73, "opt_deadhead_km": 11.41, "dh_saved_km": 19.32, "dh_saved_pct": 62.9, "base_duration_h": 6.46, "opt_duration_h": 5.35, "fuel_saved_l": 7.34, "co2_saved_kg": 19.67, "cost_saved_tl": 326.63, "duration_saved_hours": 1.11, "entry_street": "2538. CADDE", "exit_street": "2556. SOKAK"}, {"name": "ÜNİVERSİTELER", "slug": "universiteler", "day": "Pazartesi", "streets": 12, "center": [39.87575, 32.75509], "baseline_km": 109.98, "opt_km": 80.1, "dist_saved_km": 29.88, "dist_saved_pct": 27.2, "base_deadhead_km": 76.23, "opt_deadhead_km": 46.35, "dh_saved_km": 29.88, "dh_saved_pct": 39.2, "base_duration_h": 11.39, "opt_duration_h": 9.73, "fuel_saved_l": 11.35, "co2_saved_kg": 30.44, "cost_saved_tl": 505.33, "duration_saved_hours": 1.66, "entry_street": "İHSAN DOGRAMACI BULVARI", "exit_street": "1598 BİLKENT PLAZA SERPMELERİ"}, {"name": "İLERİ", "slug": "ileri", "day": "Pazartesi", "streets": 3, "center": [39.92094, 32.86951], "baseline_km": 1.47, "opt_km": 1.47, "dist_saved_km": 0.0, "dist_saved_pct": 0.0, "base_deadhead_km": 0.63, "opt_deadhead_km": 0.63, "dh_saved_km": 0.0, "dh_saved_pct": 0.0, "base_duration_h": 0.43, "opt_duration_h": 0.3, "fuel_saved_l": 0.0, "co2_saved_kg": 0.0, "cost_saved_tl": 0.0, "duration_saved_hours": 0.13, "entry_street": "ALTAY SK.", "exit_street": "TUZCULAR SK."}, {"name": "İLKADIM", "slug": "ilkadim", "day": "Pazartesi", "streets": 11, "center": [39.88517, 32.84211], "baseline_km": 22.98, "opt_km": 20.85, "dist_saved_km": 2.13, "dist_saved_pct": 9.3, "base_deadhead_km": 11.48, "opt_deadhead_km": 9.35, "dh_saved_km": 2.13, "dh_saved_pct": 18.6, "base_duration_h": 5.93, "opt_duration_h": 3.19, "fuel_saved_l": 0.81, "co2_saved_kg": 2.17, "cost_saved_tl": 36.07, "duration_saved_hours": 2.74, "entry_street": "DAYANIŞMA CADDE", "exit_street": "MANOLYA SK."}, {"name": "İLKBAHAR", "slug": "ilkbahar", "day": "Pazartesi", "streets": 5, "center": [39.85997, 32.85691], "baseline_km": 8.91, "opt_km": 6.63, "dist_saved_km": 2.28, "dist_saved_pct": 25.6, "base_deadhead_km": 5.19, "opt_deadhead_km": 2.91, "dh_saved_km": 2.28, "dh_saved_pct": 43.9, "base_duration_h": 5.11, "opt_duration_h": 1.07, "fuel_saved_l": 0.86, "co2_saved_kg": 2.32, "cost_saved_tl": 38.5, "duration_saved_hours": 4.04, "entry_street": "DOĞUKENT CD.", "exit_street": "606.CADDE(286.SK)"}, {"name": "İLKER", "slug": "ilker", "day": "Pazartesi", "streets": 8, "center": [39.8634, 32.83755], "baseline_km": 7.13, "opt_km": 7.04, "dist_saved_km": 0.09, "dist_saved_pct": 1.3, "base_deadhead_km": 3.14, "opt_deadhead_km": 3.05, "dh_saved_km": 0.09, "dh_saved_pct": 2.9, "base_duration_h": 1.24, "opt_duration_h": 1.23, "fuel_saved_l": 0.03, "co2_saved_kg": 0.1, "cost_saved_tl": 1.58, "duration_saved_hours": 0.01, "entry_street": "İLKER CADDE (752.CAD)", "exit_street": "791/1 CADDE (155.SK)"}, {"name": "İNCESU", "slug": "incesu", "day": "Pazartesi", "streets": 2, "center": [39.92148, 32.86916], "baseline_km": 1.08, "opt_km": 1.08, "dist_saved_km": 0.0, "dist_saved_pct": 0.0, "base_deadhead_km": 0.19, "opt_deadhead_km": 0.19, "dh_saved_km": 0.0, "dh_saved_pct": 0.0, "base_duration_h": 0.66, "opt_duration_h": 0.25, "fuel_saved_l": 0.0, "co2_saved_kg": 0.0, "cost_saved_tl": 0.0, "duration_saved_hours": 0.41, "entry_street": "MEKTEP SK.", "exit_street": "DOKUZ EYLÜL SK."}, {"name": "İŞÇİ BLOKLARI", "slug": "isci_bloklari", "day": "Pazartesi", "streets": 27, "center": [39.89431, 32.79951], "baseline_km": 25.98, "opt_km": 15.95, "dist_saved_km": 10.03, "dist_saved_pct": 38.6, "base_deadhead_km": 16.19, "opt_deadhead_km": 6.16, "dh_saved_km": 10.03, "dh_saved_pct": 62.0, "base_duration_h": 4.8, "opt_duration_h": 3.2, "fuel_saved_l": 3.81, "co2_saved_kg": 10.22, "cost_saved_tl": 169.67, "duration_saved_hours": 1.6, "entry_street": "ALİ METİN TOKDEMİR CADDE(1516CAD)", "exit_street": "1539 SOKAK"}, {"name": "ŞEHİT CENGİZ KARACA", "slug": "sehit_cengiz_karaca", "day": "Pazartesi", "streets": 11, "center": [39.87559, 32.82905], "baseline_km": 7.12, "opt_km": 6.29, "dist_saved_km": 0.83, "dist_saved_pct": 11.7, "base_deadhead_km": 2.99, "opt_deadhead_km": 2.17, "dh_saved_km": 0.82, "dh_saved_pct": 27.4, "base_duration_h": 3.52, "opt_duration_h": 1.31, "fuel_saved_l": 0.31, "co2_saved_kg": 0.84, "cost_saved_tl": 13.9, "duration_saved_hours": 2.21, "entry_street": "1044 CADDE(45.CD)", "exit_street": "1355. SOKAK"}, {"name": "ŞEHİT CEVDET ÖZDEMİR", "slug": "sehit_cevdet_ozdemir", "day": "Pazartesi", "streets": 5, "center": [39.88016, 32.83173], "baseline_km": 4.31, "opt_km": 4.12, "dist_saved_km": 0.19, "dist_saved_pct": 4.4, "base_deadhead_km": 2.28, "opt_deadhead_km": 2.09, "dh_saved_km": 0.19, "dh_saved_pct": 8.3, "base_duration_h": 1.22, "opt_duration_h": 0.69, "fuel_saved_l": 0.07, "co2_saved_kg": 0.19, "cost_saved_tl": 3.29, "duration_saved_hours": 0.53, "entry_street": "ECE CADDE", "exit_street": "1358.SOKAK(211.SK)"}];
+        const DISTRICT_SUMMARY = {"total_neighborhoods": 124, "total_streets": 1713, "baseline_total_km": 2362.05, "optimized_total_km": 1667.84, "distance_saved_km": 694.21, "distance_saved_pct": 29.4, "baseline_deadhead_km": 1357.55, "optimized_deadhead_km": 663.34, "deadhead_saved_km": 694.21, "deadhead_saved_pct": 51.1, "fuel_saved_liters": 263.77, "co2_saved_kg": 707.04, "cost_saved_tl": 11739.08, "duration_saved_hours": 192.25};
+        const SIM_CACHE = {};
+
+        let map = null;
+        let currentMode = 'detail';
+        let currentFilter = 'all';
+        let currentSort = 'gain_desc';
+        let currentNeighborhood = null;
+        let currentSimData = null;
+
+        let basePolyline = null;
+        let optPolyline = null;
+        let traversedPolyline = null;
+        let streetMarkers = [];
+        let districtMarkers = [];
+        let truckMarker = null;
+
+        let showOpt = true;
+        let showBase = true;
+        let showMarkers = true;
+
+        let activeTrajectory = [];
+        let totalTrajectoryMeters = 0;
+        let stepMarkersMeta = [];
+        let currentTrajDist = 0;
+        let isPlaying = false;
+        let playSpeed = 5;
+        let animFrameId = null;
+        let lastAnimTime = null;
+        let isUserDraggingSlider = false;
+
+        window.addEventListener('DOMContentLoaded', () => {
+            initMap();
+            renderNeighborhoodList();
+            const initial = ALL_NEIGHBORHOODS.find(x => x.slug === 'cukurambar') || ALL_NEIGHBORHOODS[0];
+            if (initial) {
+                selectNeighborhood(initial.slug);
+            }
+        });
+
+        function initMap() {
+            map = L.map('map', {
+                center: [39.90, 32.84],
+                zoom: 13,
+                zoomControl: false,
+                attributionControl: false
+            });
+
+            L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+                maxZoom: 19,
+                subdomains: ['a', 'b', 'c']
+            }).addTo(map);
+
+            L.control.zoom({ position: 'topright' }).addTo(map);
+        }
+
+        function haversineMeters(lat1, lon1, lat2, lon2) {
+            const R = 6371000;
+            const dLat = (lat2 - lat1) * Math.PI / 180;
+            const dLon = (lon2 - lon1) * Math.PI / 180;
+            const a = Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+                      Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) *
+                      Math.sin(dLon / 2) * Math.sin(dLon / 2);
+            return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+        }
+
+        function calcBearing(lat1, lon1, lat2, lon2) {
+            const y = Math.sin((lon2 - lon1) * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180);
+            const x = Math.cos(lat1 * Math.PI / 180) * Math.sin(lat2 * Math.PI / 180) -
+                      Math.sin(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) * Math.cos((lon2 - lon1) * Math.PI / 180);
+            return (Math.atan2(y, x) * 180 / Math.PI + 360) % 360;
+        }
+
+        function setMode(mode) {
+            currentMode = mode;
+            document.getElementById('btn-mode-district').classList.toggle('active', mode === 'district');
+            document.getElementById('btn-mode-detail').classList.toggle('active', mode === 'detail');
+
+            if (mode === 'district') {
+                showDistrictOverview();
+            } else {
+                showNeighborhoodDetail();
+            }
+        }
+
+        function showDistrictOverview() {
+            stopPlayback();
+            clearMapLayers();
+            document.getElementById('map-hud').style.display = 'none';
+            document.getElementById('bottom-player').style.display = 'none';
+            document.getElementById('streets-drawer').classList.remove('open');
+
+            map.setView([39.88, 32.82], 12);
+
+            districtMarkers = [];
+            ALL_NEIGHBORHOODS.forEach(n => {
+                const m = L.marker(n.center, {
+                    icon: L.divIcon({
+                        className: 'district-pin',
+                        html: `<span>${n.name} (-%${n.dist_saved_pct})</span>`
+                    })
+                }).addTo(map);
+
+                m.on('click', () => {
+                    setMode('detail');
+                    selectNeighborhood(n.slug);
+                });
+                districtMarkers.push(m);
+            });
+        }
+
+        function showNeighborhoodDetail() {
+            document.getElementById('map-hud').style.display = 'flex';
+            document.getElementById('bottom-player').style.display = 'flex';
+            districtMarkers.forEach(m => map.removeLayer(m));
+            districtMarkers = [];
+            if (currentSimData) {
+                renderSimulationOnMap(currentSimData);
+            }
+        }
+
+        function renderNeighborhoodList() {
+            const listEl = document.getElementById('neighborhood-list');
+            listEl.innerHTML = '';
+
+            let filtered = [...ALL_NEIGHBORHOODS];
+
+            const searchVal = (document.getElementById('neighborhood-search').value || '').toLowerCase().trim();
+            if (searchVal) {
+                filtered = filtered.filter(n => n.name.toLowerCase().includes(searchVal) || n.slug.includes(searchVal));
+            }
+
+            if (currentFilter === 'high') {
+                filtered = filtered.filter(n => n.dist_saved_pct >= 30.0);
+            } else if (currentFilter === 'gece') {
+                filtered = filtered.filter(n => n.day.toLowerCase().includes('gece') || (n.slug.includes('gece')));
+            } else if (currentFilter === 'gunduz') {
+                filtered = filtered.filter(n => n.day.toLowerCase().includes('gunduz'));
+            }
+
+            if (currentSort === 'gain_desc') {
+                filtered.sort((a, b) => b.dist_saved_pct - a.dist_saved_pct);
+            } else if (currentSort === 'streets_desc') {
+                filtered.sort((a, b) => b.streets - a.streets);
+            } else if (currentSort === 'km_desc') {
+                filtered.sort((a, b) => b.baseline_km - a.baseline_km);
+            } else if (currentSort === 'name_asc') {
+                filtered.sort((a, b) => a.name.localeCompare(b.name, 'tr'));
+            }
+
+            document.getElementById('filtered-count').innerText = `${filtered.length} Mahalle Listeleniyor`;
+
+            filtered.forEach(n => {
+                const li = document.createElement('li');
+                li.className = 'neighborhood-item' + (currentNeighborhood && currentNeighborhood.slug === n.slug ? ' active' : '');
+                li.id = `item-${n.slug}`;
+                li.onclick = () => selectNeighborhood(n.slug);
+
+                const gainClass = n.dist_saved_pct >= 30 ? 'high' : '';
+                li.innerHTML = `
+                    <div class="item-top">
+                        <span class="item-name">${n.name}</span>
+                        <span class="badge-gain ${gainClass}">-%${n.dist_saved_pct}</span>
+                    </div>
+                    <div class="item-stats">
+                        <span>${n.baseline_km} km &rarr; <strong style="color:var(--camo-green);">${n.opt_km} km</strong></span>
+                        <span>Boş İntikal: -%${n.dh_saved_pct}</span>
+                    </div>
+                    <div class="item-bottom">
+                        <span>${n.streets} Sokak • ${n.day}</span>
+                        <span>${n.fuel_saved_l} L Tasarruf</span>
+                    </div>
+                `;
+                listEl.appendChild(li);
+            });
+        }
+
+        function setFilter(f, btn) {
+            currentFilter = f;
+            document.querySelectorAll('.filter-tab').forEach(b => b.classList.remove('active'));
+            btn.classList.add('active');
+            renderNeighborhoodList();
+        }
+
+        function filterNeighborhoods() {
+            renderNeighborhoodList();
+        }
+
+        function sortNeighborhoods() {
+            currentSort = document.getElementById('sort-select').value;
+            renderNeighborhoodList();
+        }
+
+        async function selectNeighborhood(slug) {
+            const n = ALL_NEIGHBORHOODS.find(x => x.slug === slug);
+            if (!n) return;
+            currentNeighborhood = n;
+
+            document.querySelectorAll('.neighborhood-item').forEach(el => el.classList.remove('active'));
+            const activeEl = document.getElementById(`item-${slug}`);
+            if (activeEl) {
+                activeEl.classList.add('active');
+                activeEl.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+            }
+
+            document.getElementById('hud-mahalle-name').innerText = `${n.name} Mahallesi`;
+            document.getElementById('hud-mahalle-meta').innerText = `${n.streets} Hizmet Noktası • ${n.day} Vardiyası`;
+            document.getElementById('hud-gain-badge').innerText = `-%${n.dist_saved_pct} Tasarruf`;
+            document.getElementById('hud-total-km').innerText = `${n.opt_km} km`;
+            document.getElementById('hud-total-km-sub').innerText = `Mevcut: ${n.baseline_km} km (-%${n.dist_saved_pct})`;
+            document.getElementById('hud-deadhead-km').innerText = `${n.opt_deadhead_km} km`;
+            document.getElementById('hud-deadhead-km-sub').innerText = `Mevcut: ${n.base_deadhead_km} km (-%${n.dh_saved_pct})`;
+            document.getElementById('hud-duration').innerText = `${n.opt_duration_h} saat`;
+            document.getElementById('hud-duration-sub').innerText = `Mevcut: ${n.base_duration_h} saat`;
+            document.getElementById('hud-fuel').innerText = `${n.fuel_saved_l} L Tasarruf`;
+            document.getElementById('hud-fuel-sub').innerText = `${n.co2_saved_kg} kg CO2 • ${n.cost_saved_tl} TL`;
+            document.getElementById('hud-entry-st').innerText = n.entry_street;
+            document.getElementById('hud-exit-st').innerText = n.exit_street;
+
+            document.getElementById('loading-overlay').classList.add('active');
+            try {
+                if (!SIM_CACHE[slug]) {
+                    const resp = await fetch(`/output/${slug}_simulation_report.json`);
+                    if (!resp.ok) {
+                        const fallbackResp = await fetch(`./${slug}_simulation_report.json`);
+                        SIM_CACHE[slug] = await fallbackResp.json();
+                    } else {
+                        SIM_CACHE[slug] = await resp.json();
+                    }
+                }
+                currentSimData = SIM_CACHE[slug];
+                renderSimulationOnMap(currentSimData);
+            } catch (err) {
+                console.error("Simulation load error:", err);
+            } finally {
+                document.getElementById('loading-overlay').classList.remove('active');
+            }
+        }
+
+        function clearMapLayers() {
+            if (basePolyline) { map.removeLayer(basePolyline); basePolyline = null; }
+            if (optPolyline) { map.removeLayer(optPolyline); optPolyline = null; }
+            if (traversedPolyline) { map.removeLayer(traversedPolyline); traversedPolyline = null; }
+            if (truckMarker) { map.removeLayer(truckMarker); truckMarker = null; }
+            streetMarkers.forEach(m => map.removeLayer(m));
+            streetMarkers = [];
+        }
+
+        function buildContinuousTrajectory(steps) {
+            const points = [];
+            const stepMeta = [];
+            if (!steps || steps.length === 0) return { points: [], totalMeters: 0, stepMeta: [] };
+
+            steps.forEach((s, sIdx) => {
+                const sTransitStartDist = points.length > 0 ? points[points.length - 1].cumDist : 0;
+                let sServiceStartDist = sTransitStartDist;
+
+                if (s.transit_coords && s.transit_coords.length > 0) {
+                    s.transit_coords.forEach((c) => {
+                        if (points.length > 0) {
+                            const last = points[points.length - 1];
+                            if (Math.abs(last.lat - c[0]) < 1e-7 && Math.abs(last.lon - c[1]) < 1e-7) {
+                                return;
+                            }
+                        }
+                        const prevDist = points.length > 0 ? points[points.length - 1].cumDist : 0;
+                        const legDist = points.length > 0 ? haversineMeters(points[points.length - 1].lat, points[points.length - 1].lon, c[0], c[1]) : 0;
+                        points.push({
+                            lat: c[0],
+                            lon: c[1],
+                            stepIdx: sIdx,
+                            phase: 'transit',
+                            street: s.street,
+                            time: s.arrival_time,
+                            cumDist: prevDist + legDist
+                        });
+                    });
+                }
+
+                if (points.length > 0) {
+                    sServiceStartDist = points[points.length - 1].cumDist;
+                }
+
+                if (s.service_coords && s.service_coords.length > 0) {
+                    s.service_coords.forEach((c) => {
+                        if (points.length > 0) {
+                            const last = points[points.length - 1];
+                            if (Math.abs(last.lat - c[0]) < 1e-7 && Math.abs(last.lon - c[1]) < 1e-7) {
+                                return;
+                            }
+                        }
+                        const prevDist = points.length > 0 ? points[points.length - 1].cumDist : 0;
+                        const legDist = points.length > 0 ? haversineMeters(points[points.length - 1].lat, points[points.length - 1].lon, c[0], c[1]) : 0;
+                        points.push({
+                            lat: c[0],
+                            lon: c[1],
+                            stepIdx: sIdx,
+                            phase: 'service',
+                            street: s.street,
+                            time: s.departure_time,
+                            cumDist: prevDist + legDist
+                        });
+                    });
+                } else {
+                    const prevDist = points.length > 0 ? points[points.length - 1].cumDist : 0;
+                    points.push({
+                        lat: s.lat,
+                        lon: s.lon,
+                        stepIdx: sIdx,
+                        phase: 'service',
+                        street: s.street,
+                        time: s.departure_time,
+                        cumDist: prevDist + 50
+                    });
+                }
+
+                stepMeta.push({
+                    stepIdx: sIdx,
+                    transitStartDist: sTransitStartDist,
+                    serviceStartDist: sServiceStartDist,
+                    endDist: points[points.length - 1].cumDist,
+                    roadLocation: (s.service_coords && s.service_coords.length > 0) ? s.service_coords[0] : (s.transit_coords && s.transit_coords.length > 0 ? s.transit_coords[s.transit_coords.length - 1] : [s.lat, s.lon])
+                });
+            });
+
+            const totalMeters = points.length > 0 ? points[points.length - 1].cumDist : 0;
+            return { points, totalMeters, stepMeta };
+        }
+
+        function createTruckMarker(lat, lon, angle, phase) {
+            const isService = (phase === 'service');
+            const haloColor = isService ? '#8ca67a' : '#c87d69';
+            const iconHtml = `
+                <div class="truck-container" style="transform: rotate(${angle}deg);">
+                    <div class="truck-body ${isService ? 'service' : 'transit'}">
+                        <svg width="22" height="22" viewBox="0 0 24 24" fill="none">
+                            <rect x="5" y="6" width="14" height="14" rx="2" fill="#1c1b18" stroke="${haloColor}" stroke-width="2"/>
+                            <rect x="7" y="2" width="10" height="5" rx="1.5" fill="${haloColor}"/>
+                            <line x1="12" y1="2" x2="12" y2="7" stroke="#1c1b18" stroke-width="1.5"/>
+                            <circle cx="7" cy="18" r="1.5" fill="#eae8e1"/>
+                            <circle cx="17" cy="18" r="1.5" fill="#eae8e1"/>
+                            <polygon points="12,0 15,4 9,4" fill="${haloColor}"/>
+                        </svg>
+                    </div>
+                </div>
+            `;
+            return L.marker([lat, lon], {
+                icon: L.divIcon({
+                    className: 'truck-marker-wrap',
+                    html: iconHtml,
+                    iconSize: [36, 36],
+                    iconAnchor: [18, 18]
+                }),
+                zIndexOffset: 1000
+            });
+        }
+
+        function renderSimulationOnMap(data) {
+            clearMapLayers();
+            stopPlayback();
+
+            const optCoords = data.optimized.path_coordinates || [];
+            const baseCoords = data.baseline.path_coordinates || [];
+            const steps = data.optimized.steps || [];
+
+            if (baseCoords.length > 0) {
+                basePolyline = L.polyline(baseCoords, {
+                    color: '#c87d69',
+                    weight: 3,
+                    dashArray: '6, 8',
+                    opacity: showBase ? 0.65 : 0.0
+                }).addTo(map);
+            }
+
+            if (optCoords.length > 0) {
+                optPolyline = L.polyline(optCoords, {
+                    color: '#8ca67a',
+                    weight: 4.5,
+                    opacity: showOpt ? 0.75 : 0.0,
+                    lineJoin: 'round'
+                }).addTo(map);
+            }
+
+            traversedPolyline = L.polyline([], {
+                color: '#a2be8f',
+                weight: 6,
+                opacity: 0.95,
+                lineJoin: 'round'
+            }).addTo(map);
+
+            const trajResult = buildContinuousTrajectory(steps);
+            activeTrajectory = trajResult.points;
+            totalTrajectoryMeters = trajResult.totalMeters;
+            stepMarkersMeta = trajResult.stepMeta;
+
+            steps.forEach((st, idx) => {
+                const meta = stepMarkersMeta[idx];
+                const pinCoord = meta ? meta.roadLocation : [st.lat, st.lon];
+                const isStart = (idx === 0);
+                const isEnd = (idx === steps.length - 1);
+
+                let iconClass = 'badge-marker';
+                let iconText = (idx + 1).toString();
+                if (isStart) {
+                    iconClass = 'entry-marker';
+                    iconText = '1';
+                } else if (isEnd) {
+                    iconClass = 'exit-marker';
+                    iconText = (idx + 1).toString();
+                }
+
+                const marker = L.marker(pinCoord, {
+                    icon: L.divIcon({
+                        className: iconClass,
+                        html: `<span>${iconText}</span>`
+                    })
+                });
+
+                marker.bindPopup(`
+                    <div style="font-family:sans-serif; font-size:12px; line-height:1.4;">
+                        <strong style="color:#111;">${idx + 1}. ${st.street}</strong><br/>
+                        <span style="color:#666;">Rol: ${isStart ? 'Mahalle Giriş Noktası' : isEnd ? 'Mahalle Çıkış Noktası' : 'Süpürme Noktası'}</span><br/>
+                        <span style="color:#666;">Zaman: ${st.arrival_time} - ${st.departure_time}</span><br/>
+                        <span style="color:#666;">Süpürme: ${st.service_dist_m} m | İntikal: ${st.transit_dist_m} m</span>
+                    </div>
+                `);
+
+                marker.on('click', () => {
+                    jumpToStep(idx);
+                });
+
+                if (showMarkers) {
+                    marker.addTo(map);
+                }
+                streetMarkers.push(marker);
+            });
+
+            if (activeTrajectory.length > 0) {
+                const p0 = activeTrajectory[0];
+                const p1 = activeTrajectory[Math.min(1, activeTrajectory.length - 1)];
+                const initialBearing = calcBearing(p0.lat, p0.lon, p1.lat, p1.lon);
+                truckMarker = createTruckMarker(p0.lat, p0.lon, initialBearing, p0.phase).addTo(map);
+            }
+
+            if (optPolyline && optCoords.length > 0) {
+                map.fitBounds(optPolyline.getBounds(), {
+                    padding: [50, 50],
+                    maxZoom: 16
+                });
+            }
+
+            setupPlayerAndDrawer(steps);
+            setTrajectoryDistance(0);
+        }
+
+        function setupPlayerAndDrawer(steps) {
+            const slider = document.getElementById('player-slider');
+            slider.value = 0;
+
+            const drawerList = document.getElementById('drawer-street-list');
+            drawerList.innerHTML = '';
+
+            steps.forEach((s, idx) => {
+                const li = document.createElement('li');
+                li.className = 'drawer-row' + (idx === 0 ? ' active' : '');
+                li.id = `drawer-row-${idx}`;
+                li.onclick = () => {
+                    jumpToStep(idx);
+                    if (streetMarkers[idx]) streetMarkers[idx].openPopup();
+                };
+
+                li.innerHTML = `
+                    <div class="row-left">
+                        <span class="row-num">${idx + 1}</span>
+                        <span class="row-title">${s.street}</span>
+                    </div>
+                    <div class="row-right">
+                        <div>${s.arrival_time}</div>
+                        <div>${s.service_dist_m} m</div>
+                    </div>
+                `;
+                drawerList.appendChild(li);
+            });
+        }
+
+        function setTrajectoryDistance(dist) {
+            if (!activeTrajectory || activeTrajectory.length < 2) return;
+            dist = Math.max(0, Math.min(dist, totalTrajectoryMeters));
+            currentTrajDist = dist;
+
+            let low = 0, high = activeTrajectory.length - 1;
+            while (low <= high) {
+                const mid = (low + high) >> 1;
+                if (activeTrajectory[mid].cumDist <= dist) {
+                    low = mid + 1;
+                } else {
+                    high = mid - 1;
+                }
+            }
+            const idx = Math.max(0, Math.min(high, activeTrajectory.length - 2));
+            const p1 = activeTrajectory[idx];
+            const p2 = activeTrajectory[idx + 1];
+
+            const segLen = p2.cumDist - p1.cumDist;
+            const fraction = segLen > 0 ? (dist - p1.cumDist) / segLen : 0;
+            const lat = p1.lat + fraction * (p2.lat - p1.lat);
+            const lon = p1.lon + fraction * (p2.lon - p1.lon);
+            const bearing = calcBearing(p1.lat, p1.lon, p2.lat, p2.lon);
+
+            if (truckMarker) {
+                truckMarker.setLatLng([lat, lon]);
+                const el = truckMarker.getElement();
+                if (el) {
+                    const cont = el.querySelector('.truck-container');
+                    if (cont) cont.style.transform = `rotate(${bearing}deg)`;
+                    const body = el.querySelector('.truck-body');
+                    if (body) {
+                        body.className = `truck-body ${p1.phase === 'service' ? 'service' : 'transit'}`;
+                    }
+                }
+            }
+
+            if (traversedPolyline) {
+                const traversedCoords = activeTrajectory.slice(0, idx + 1).map(p => [p.lat, p.lon]);
+                traversedCoords.push([lat, lon]);
+                traversedPolyline.setLatLngs(traversedCoords);
+            }
+
+            const steps = (currentSimData && currentSimData.optimized.steps) || [];
+            const curStep = steps[p1.stepIdx] || steps[0];
+
+            document.getElementById('player-step-counter').innerText = `Adım ${p1.stepIdx + 1} / ${steps.length}`;
+            document.getElementById('player-current-street').innerText = p1.street;
+            document.getElementById('player-time-window').innerText = `${curStep.arrival_time} - ${curStep.departure_time}`;
+
+            const phaseBadge = document.getElementById('player-phase-badge');
+            if (phaseBadge) {
+                if (p1.phase === 'service') {
+                    phaseBadge.className = 'phase-badge service';
+                    phaseBadge.innerText = 'ÇÖP TOPLANIYOR';
+                } else {
+                    phaseBadge.className = 'phase-badge transit';
+                    phaseBadge.innerText = 'BOŞ İNTİKAL';
+                }
+            }
+
+            if (!isUserDraggingSlider) {
+                const slider = document.getElementById('player-slider');
+                slider.value = totalTrajectoryMeters > 0 ? Math.round((dist / totalTrajectoryMeters) * 1000) : 0;
+            }
+
+            document.querySelectorAll('.drawer-row').forEach(r => r.classList.remove('active'));
+            const activeRow = document.getElementById(`drawer-row-${p1.stepIdx}`);
+            if (activeRow) {
+                activeRow.classList.add('active');
+                activeRow.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+            }
+        }
+
+        function jumpToStep(stepIdx) {
+            if (!stepMarkersMeta || !stepMarkersMeta[stepIdx]) return;
+            const targetDist = stepMarkersMeta[stepIdx].serviceStartDist;
+            setTrajectoryDistance(targetDist);
+            const roadLoc = stepMarkersMeta[stepIdx].roadLocation;
+            if (roadLoc) {
+                map.panTo(roadLoc);
+            }
+        }
+
+        function stepNext() {
+            if (!stepMarkersMeta || stepMarkersMeta.length === 0) return;
+            let curStepIdx = 0;
+            for (let i = 0; i < stepMarkersMeta.length; i++) {
+                if (currentTrajDist >= stepMarkersMeta[i].transitStartDist - 5) {
+                    curStepIdx = i;
+                }
+            }
+            if (curStepIdx < stepMarkersMeta.length - 1) {
+                jumpToStep(curStepIdx + 1);
+            }
+        }
+
+        function stepPrev() {
+            if (!stepMarkersMeta || stepMarkersMeta.length === 0) return;
+            let curStepIdx = 0;
+            for (let i = 0; i < stepMarkersMeta.length; i++) {
+                if (currentTrajDist >= stepMarkersMeta[i].serviceStartDist + 10) {
+                    curStepIdx = i;
+                }
+            }
+            if (curStepIdx > 0) {
+                jumpToStep(curStepIdx - 1);
+            } else {
+                jumpToStep(0);
+            }
+        }
+
+        function onSliderInput(val) {
+            isUserDraggingSlider = true;
+            const dist = (parseFloat(val) / 1000.0) * totalTrajectoryMeters;
+            setTrajectoryDistance(dist);
+        }
+
+        function onSliderChange(val) {
+            isUserDraggingSlider = false;
+            const dist = (parseFloat(val) / 1000.0) * totalTrajectoryMeters;
+            setTrajectoryDistance(dist);
+        }
+
+        function togglePlay() {
+            if (isPlaying) {
+                stopPlayback();
+            } else {
+                startPlayback();
+            }
+        }
+
+        function startPlayback() {
+            if (totalTrajectoryMeters <= 0) return;
+            isPlaying = true;
+            document.getElementById('play-icon').style.display = 'none';
+            document.getElementById('pause-icon').style.display = 'block';
+
+            lastAnimTime = performance.now();
+            if (currentTrajDist >= totalTrajectoryMeters - 5) {
+                currentTrajDist = 0;
+            }
+
+            function animTick(timestamp) {
+                if (!isPlaying) return;
+                const dt = (timestamp - lastAnimTime) / 1000.0;
+                lastAnimTime = timestamp;
+
+                const metersPerSec = 25.0 * playSpeed;
+                currentTrajDist += metersPerSec * dt;
+
+                if (currentTrajDist >= totalTrajectoryMeters) {
+                    currentTrajDist = totalTrajectoryMeters;
+                    setTrajectoryDistance(currentTrajDist);
+                    stopPlayback();
+                    return;
+                }
+
+                setTrajectoryDistance(currentTrajDist);
+                animFrameId = requestAnimationFrame(animTick);
+            }
+
+            animFrameId = requestAnimationFrame(animTick);
+        }
+
+        function stopPlayback() {
+            isPlaying = false;
+            document.getElementById('play-icon').style.display = 'block';
+            document.getElementById('pause-icon').style.display = 'none';
+            if (animFrameId) {
+                cancelAnimationFrame(animFrameId);
+                animFrameId = null;
+            }
+        }
+
+        function setSpeed(spd) {
+            playSpeed = parseFloat(spd);
+        }
+
+        function toggleStreetsDrawer() {
+            document.getElementById('streets-drawer').classList.toggle('open');
+        }
+
+        function toggleLayer(layer) {
+            if (layer === 'opt') {
+                showOpt = !showOpt;
+                document.getElementById('toggle-opt-btn').classList.toggle('active-opt', showOpt);
+                if (optPolyline) optPolyline.setStyle({ opacity: showOpt ? 0.75 : 0.0 });
+            } else if (layer === 'base') {
+                showBase = !showBase;
+                document.getElementById('toggle-base-btn').classList.toggle('active-base', showBase);
+                if (basePolyline) basePolyline.setStyle({ opacity: showBase ? 0.65 : 0.0 });
+            } else if (layer === 'markers') {
+                showMarkers = !showMarkers;
+                document.getElementById('toggle-markers-btn').classList.toggle('active-opt', showMarkers);
+                streetMarkers.forEach(m => {
+                    if (showMarkers) m.addTo(map);
+                    else map.removeLayer(m);
+                });
+            }
+        }
+    </script>
+</body>
+</html>

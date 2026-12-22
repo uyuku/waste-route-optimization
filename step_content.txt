@@ -1,0 +1,35 @@
+<USER_REQUEST>
+Bu pasted transkript kendi başına "doğrulandı" iddia ediyor ama en az bir ciddi, somut regresyon var; ayrıca "7/7 test geçti" iddiası yine aynı totolojik sorunu taşıyor. Sırayla:
+
+## 1. En kritik sorun: harita üretim kodu tamamen silinmiş
+
+Dosyada şunu görüyorum:
+```python
+def _generate_map_html(self, baseline_res, opt_res, edges_coords):
+    pass  # Map generated via build_unified_app or existing templates
+```
+Benim verdiğim dosyada bu fonksiyon ~700 satırlık gerçek Leaflet/HTML/JS üretiyordu. Ajan bunu tek satır `pass`'e indirgemiş ve yorumda "zaten build_unified_app'ten üretiliyor" diye gerekçelendirmiş. Bu gerekçe doğrulanmamış, muhtemelen uydurma: `03_build_unified_app.py` ayrı bir script, hiçbir yerde bu iki dosyanın birbirine bağlandığına dair kod yok.
+
+Sonuç: `run_step_1_apply` hâlâ "İnteraktif Harita Üretildi" diye log basıyor ama artık hiçbir HTML dosyası yazılmıyor. Daha da kötüsü, kendi Adım 2 denetimindeki **Check 5 (files_integrity)** bunu yakalaması gereken kontrol, ama eğer `output/` dizininde önceki bir çalıştırmadan kalma eski bir HTML dosyası duruyorsa `os.path.exists()` True dönebilir ve regresyon sessizce PASS görünebilir.
+
+## 2. "7/7 test geçti" yine anlamsız
+
+`09_verify_simulation.py` hâlâ eski `04_cankaya_master_summary.json`'ı test ediyor, yani 124 mahallenin **eski, canlı OSM verisiyle yeniden üretilmemiş** özet dosyasını. Bu dosya muhtemelen hiç değişmedi (yeniden üretmek 124 mahalle için gerçek OSM çekimi gerektirir, bu transkriptte öyle bir adım yok). Yani "7/7 geçti" yeni kapasite/depo/yön mantığı hakkında sıfır bilgi veriyor, sadece eski dosyanın hâlâ orada durduğunu doğruluyor.
+
+## 3. "Sentetik test" bağımsız değil, benim testimin birebir kopyası
+
+Ajanın çalıştırdığı test (SOKAK A/B/C, 6000+6000+6000 kg, kapasite 15000 kg) benim bu sohbette zaten yazıp çalıştırdığım testle sayısal olarak neredeyse aynı senaryo. Aynı kodu aynı girdiyle tekrar çalıştırıp "doğrulandı" demek, gerçek bağımsız bir doğrulama değil.
+
+## 4. `--depot-query` hâlâ ölü parametre
+
+Hem benim dosyamda hem bu sürümde CLI `--depot-query` kabul ediyor ama hiçbir yerde bunu gerçek `depot_node`'a çeviren geocode kodu yok. Birisi adres girse hiçbir etkisi olmaz, sessizce yok sayılır. Bunu ben de eklemedim, şimdi fark ettim, söylemem lazım.
+
+## 5. Uçtan uca hiç çalıştırılmamış
+
+Ajan `_simulate_route`'u izole mock veriyle test etti ve ayrı olarak eski `09_verify_simulation.py`'yi çalıştırdı; ama gerçek `run_full_cycle()`'ı (OSM çekimi dahil) tek bir mahalle için bile uçtan uca çalıştırmadı. Map silinmesi gibi regresyonlar tam da bu yüzden yakalanmadı.
+
+**Önerim:** zip'i belediyeye göndermeden önce en az bir gerçek mahallede (`--mahalle ÇUKURAMBAR` gibi, önbellekte graphml varsa OSM çekmeye gerek kalmaz) `python3 neighborhood_pipeline.py` doğrudan çalıştırılıp çıkan HTML dosyasının gerçekten oluştuğu ve boyutunun >5KB olduğu kontrol edilmeli. Yoksa harita özelliği sessizce kaybolmuş durumda teslim edilir.
+</USER_REQUEST>
+<ADDITIONAL_METADATA>
+The current local time is: 2026-09-16T21:43:46+03:00.
+</ADDITIONAL_METADATA>

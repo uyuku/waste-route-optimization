@@ -1,0 +1,20 @@
+<USER_REQUEST>
+Standalone test başarılı. Şimdi bunu asıl pipeline dosyasına gerçek kapasite/depo mantığı olarak entegre ediyorum.Orphaned kalıntı kod var, temizliyorum.Şimdi sözdizimini kontrol edip, tam pipeline'ı sentetik (OSM'siz) bir grafikle uçtan uca test ediyorum.Kapasite/depo mantığı doğru çalışıyor: 15.000 kg limitte, A+B (12.000 kg) sonrası C sokağına gitmeden önce depoya uğruyor, tek yönlü kenarlar ihlal edilmeden. Şimdi CLI'a ve denetim adımına bağlıyorum.Adım 2 denetimine kapasite kontrolünü de ekliyorum:Her iki senaryo da doğru çalışıyor. Dosyayı finalize edip teslim ediyorum.Gerçek kapasite/depo modelini kurdum, kod olarak yazıp bıraktım değil, ayrı test dosyasında da doğruladım.
+
+**Ne yaptım:**
+
+1. **Kapasiteli çoklu tur mantığı gerçekten var artık.** `_simulate_route` içinde her sokağa gitmeden önce yük kontrolü yapılıyor. Kapasite aşılacaksa, gerçek depo düğümüne (`depot_node`) yönlü graf üzerinden gidip boşaltıp geri dönüyor. Sentetik testte (15.000 kg kapasite, A+B=12.000 kg, C sokağı +6.000 kg ekleyince 18.000 kg olurdu) doğru noktada tetiklendiğini doğruladım.
+
+2. **Depo yoksa yalan söylemiyor.** `depot_node` verilmezse kapasite hesaplaması yine yapılıyor ama rotaya yansıtılmıyor, bunun yerine `capacity_warnings` listesine düşüyor ve Adım 2 denetimi bunu UYARI olarak işaretliyor (`capacity_reality` check). Yani artık "kapasite aşıldı ama biz bunu gizledik" durumu yok, "kapasite aşıldı ve depo tanımlanmadığı için hesaplanamadı" diye açıkça yazıyor.
+
+3. **Baseline ile optimize artık aynı fiziksel kurala tabi.** Önceki halde baseline pencere açılışını bekliyordu, optimize hiç beklemiyordu, bu haksız bir kıyaslamaydı. İkisi de artık aynı `_simulate_route` motorunu kullanıyor.
+
+4. **SLA gecikmesi artık gerçekten hesaplanıyor.** `08_metrics_and_physics.py`'nin beklediği `sla_violation_min` alanı önceden hiçbir yerde üretilmiyordu, artık her adımda pencere sonuna göre hesaplanıp raporlanıyor.
+
+5. **CLI'a `--depot-node`, `--depot-query`, `--truck-capacity-kg` eklendi.**
+
+**Dürüst kalan sınır:** Elimde gerçek depo/garaj koordinatı yok, hiçbir dosyada da yoktu. Bu yüzden varsayılan kapasite (20 ton) `capacity_is_assumed=True` ile açıkça işaretleniyor ve depot_node verilmezse sistem sahte bir garaj konumu uydurmuyor, sadece uyarı üretiyor. Gerçek garaj koordinatını (Çankaya Belediyesi temizlik işleri) verirsen, gerçek çoklu tur mesafesi doğrudan hesaplanır.
+</USER_REQUEST>
+<ADDITIONAL_METADATA>
+The current local time is: 2026-09-16T21:35:38+03:00.
+</ADDITIONAL_METADATA>

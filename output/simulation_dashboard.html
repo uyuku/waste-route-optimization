@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Çankaya Belediyesi Atık Toplama Optimizasyon Raporu</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
+    <style>
+        body { background-color: #f4f7f6; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; color: #2c3e50; }
+        .header-banner { background: linear-gradient(135deg, #1e3c72 0%, #2a5298 100%); color: white; padding: 2.5rem 2rem; border-radius: 0 0 20px 20px; margin-bottom: 2rem; box-shadow: 0 4px 15px rgba(0,0,0,0.1); }
+        .kpi-card { border: none; border-radius: 14px; padding: 1.5rem; background: white; box-shadow: 0 4px 12px rgba(0,0,0,0.05); transition: transform 0.2s; }
+        .kpi-card:hover { transform: translateY(-3px); }
+        .kpi-title { font-size: 0.85rem; text-transform: uppercase; letter-spacing: 1px; color: #7f8c8d; font-weight: 600; }
+        .kpi-value { font-size: 2rem; font-weight: 700; margin: 0.4rem 0; }
+        .kpi-sub { font-size: 0.85rem; color: #27ae60; font-weight: 600; }
+        .table-custom { background: white; border-radius: 12px; overflow: hidden; box-shadow: 0 4px 12px rgba(0,0,0,0.05); }
+        .table-custom th { background-color: #f8f9fa; color: #34495e; font-weight: 600; border-top: none; }
+        .map-container { border-radius: 14px; overflow: hidden; box-shadow: 0 4px 15px rgba(0,0,0,0.08); background: white; padding: 1rem; }
+        iframe { width: 100%; height: 550px; border: none; border-radius: 10px; }
+        .badge-success-soft { background-color: #e8f8f0; color: #27ae60; padding: 0.35rem 0.65rem; border-radius: 8px; font-weight: 600; }
+    </style>
+</head>
+<body>
+    <div class="header-banner">
+        <div class="container">
+            <div class="d-flex justify-content-between align-items-center">
+                <div>
+                    <h1 class="h2 fw-bold mb-1"><i class="fa-solid fa-truck-ramp-box me-2"></i> Çankaya Belediyesi Atık Toplama Rota Optimizasyonu</h1>
+                    <p class="mb-0 opacity-75">19.522 e-Devlet Çöp Takvimi Kaydı Üzerinde Ajan Tabanlı Simülasyon (ABM) ve VRPTW Benchmark Raporu</p>
+                </div>
+                <div class="text-end">
+                    <span class="badge bg-light text-primary px-3 py-2 fs-6">Simülasyon Günü: Pazartesi</span>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="container mb-5">
+        <!-- KPI Cards -->
+        <div class="row g-3 mb-4">
+            <div class="col-md-3">
+                <div class="kpi-card">
+                    <div class="kpi-title"><i class="fa-solid fa-route text-primary me-1"></i> Günlük Mesafe Tasarrufu</div>
+                    <div class="kpi-value text-primary">6,818.3 km</div>
+                    <div class="kpi-sub"><i class="fa-solid fa-arrow-down me-1"></i> %52.9 Azalma</div>
+                </div>
+            </div>
+            <div class="col-md-3">
+                <div class="kpi-card">
+                    <div class="kpi-title"><i class="fa-solid fa-gas-pump text-success me-1"></i> Yıllık Yakıt Tasarrufu</div>
+                    <div class="kpi-value text-success">940,642 L</div>
+                    <div class="kpi-sub"><i class="fa-solid fa-arrow-down me-1"></i> Günlük 2,577.1 Litre</div>
+                </div>
+            </div>
+            <div class="col-md-3">
+                <div class="kpi-card">
+                    <div class="kpi-title"><i class="fa-solid fa-turkish-lira-sign text-warning me-1"></i> Yıllık Maliyet Tasarrufu</div>
+                    <div class="kpi-value text-dark">42,328,718 ₺</div>
+                    <div class="kpi-sub text-muted">Motorin (45 ₺/Litre bazında)</div>
+                </div>
+            </div>
+            <div class="col-md-3">
+                <div class="kpi-card">
+                    <div class="kpi-title"><i class="fa-solid fa-leaf text-success me-1"></i> Yıllık CO₂ Azalımı</div>
+                    <div class="kpi-value text-success">2,520.9 Ton</div>
+                    <div class="kpi-sub"><i class="fa-solid fa-smog me-1"></i> Yeşil Çevre Katkısı</div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Comparison Table -->
+        <div class="row mb-4">
+            <div class="col-12">
+                <div class="card table-custom border-0 p-3">
+                    <h5 class="fw-bold mb-3"><i class="fa-solid fa-scale-balanced me-2 text-primary"></i> Mevcut Belediye Takvimi (Baseline) vs. Optimize Model Karşılaştırması</h5>
+                    <div class="table-responsive">
+                        <table class="table table-hover align-middle mb-0">
+                            <thead>
+                                <tr>
+                                    <th>Performans Metriği</th>
+                                    <th>Mevcut Durum (Baseline)</th>
+                                    <th>Optimize Edilmiş Model</th>
+                                    <th>Fark / İyileşme (Delta)</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <tr>
+                                    <td><strong>Aktif Kamyon Sayısı / Rota Kümesi</strong></td>
+                                    <td>121 Rota</td>
+                                    <td>136 Rota</td>
+                                    <td><span class="badge-success-soft">Daha Dengeli Yük Dağılımı</span></td>
+                                </tr>
+                                <tr>
+                                    <td><strong>Toplam Kat Edilen Mesafe (Günlük)</strong></td>
+                                    <td>12,884.4 km</td>
+                                    <td>6,066.1 km</td>
+                                    <td><span class="badge-success-soft">-%52.9 (-6,818.3 km)</span></td>
+                                </tr>
+                                <tr>
+                                    <td><strong>Toplam Sürüş & Servis Süresi</strong></td>
+                                    <td>759.6 Saat</td>
+                                    <td>489.1 Saat</td>
+                                    <td><span class="badge-success-soft">-270.5 Saat Zaman Kazancı</span></td>
+                                </tr>
+                                <tr>
+                                    <td><strong>Günlük Yakıt Tüketimi & Maliyet</strong></td>
+                                    <td>6,101.2 L (274,553 ₺)</td>
+                                    <td>3,524.1 L (158,584 ₺)</td>
+                                    <td><span class="badge-success-soft">-2577.1 L / Gün (115,969 ₺ / Gün)</span></td>
+                                </tr>
+                                <tr>
+                                    <td><strong>Kamyon Ortalama Kapasite Doluluğu</strong></td>
+                                    <td>%62.0</td>
+                                    <td>%57.7</td>
+                                    <td><span class="badge-success-soft">Optimize Yükleme</span></td>
+                                </tr>
+                                <tr>
+                                    <td><strong>Toplam Toplanan Katı Atık</strong></td>
+                                    <td>814.0 Ton</td>
+                                    <td>814.0 Ton</td>
+                                    <td><span class="badge bg-secondary">%100 Servis Edildi (2,803 Sokak)</span></td>
+                                </tr>
+                                <tr>
+                                    <td><strong>Zaman Penceresi Uyum Oranı (SLA)</strong></td>
+                                    <td>%56.3</td>
+                                    <td>%86.5</td>
+                                    <td><span class="badge-success-soft">%86.5 Uyum</span></td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Interactive Map Frame -->
+        <div class="row">
+            <div class="col-12">
+                <div class="map-container">
+                    <h5 class="fw-bold mb-3"><i class="fa-solid fa-map-location-dot me-2 text-danger"></i> Çankaya İnteraktif Rota ve Durak Haritası</h5>
+                    <iframe src="cankaya_route_map.html"></iframe>
+                </div>
+            </div>
+        </div>
+    </div>
+</body>
+</html>

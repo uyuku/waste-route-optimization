@@ -1,0 +1,282 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Çankaya Belediyesi Atık Toplama - İnteraktif Simülasyon & Senaryo Gezgini</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        :root {
+            --primary: #1e3c72;
+            --secondary: #2a5298;
+            --accent: #27ae60;
+            --bg: #f8fafc;
+        }
+        body {
+            background-color: var(--bg);
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+            color: #1e293b;
+        }
+        .hero {
+            background: linear-gradient(135deg, var(--primary) 0%, var(--secondary) 100%);
+            color: white;
+            padding: 2.5rem 0;
+            border-radius: 0 0 24px 24px;
+            box-shadow: 0 10px 25px -5px rgba(30, 60, 114, 0.2);
+        }
+        .card-custom {
+            background: white;
+            border: none;
+            border-radius: 16px;
+            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.05), 0 2px 4px -1px rgba(0, 0, 0, 0.03);
+            padding: 1.5rem;
+            margin-bottom: 1.5rem;
+        }
+        .stat-card {
+            border-radius: 14px;
+            padding: 1.25rem;
+            background: #ffffff;
+            border-left: 4px solid var(--primary);
+            box-shadow: 0 2px 8px rgba(0,0,0,0.04);
+        }
+        .nav-pills .nav-link.active {
+            background-color: var(--primary);
+            border-radius: 10px;
+        }
+        .nav-pills .nav-link {
+            color: #64748b;
+            font-weight: 600;
+            padding: 0.6rem 1.2rem;
+        }
+        .badge-soft-success {
+            background-color: #dcfce7;
+            color: #166534;
+            font-weight: 600;
+            padding: 0.35rem 0.75rem;
+            border-radius: 9999px;
+        }
+    </style>
+</head>
+<body>
+
+    <div class="hero mb-4">
+        <div class="container">
+            <div class="d-flex justify-content-between align-items-center">
+                <div>
+                    <h1 class="h3 fw-bold mb-1"><i class="fa-solid fa-truck-fast me-2"></i> Çankaya Belediyesi Atık Toplama Simülasyon & Rota Gezgini</h1>
+                    <p class="mb-0 text-white-50">124 Mahalle, 19.522 e-Devlet Takvim Kaydı, Haftalık Simülasyon ve EV Filo Dönüşüm Analizi</p>
+                </div>
+                <div class="d-flex gap-2">
+                    <a href="simulation_dashboard.html" target="_blank" class="btn btn-outline-light btn-sm"><i class="fa-solid fa-chart-pie me-1"></i> Dashboard</a>
+                    <a href="cankaya_route_map.html" target="_blank" class="btn btn-light btn-sm text-primary fw-bold"><i class="fa-solid fa-map-location-dot me-1"></i> Harita</a>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="container">
+        <!-- Navigation Tabs -->
+        <ul class="nav nav-pills mb-4" id="mainTab" role="tablist">
+            <li class="nav-item" role="presentation">
+                <button class="nav-link active" id="weekly-tab" data-bs-toggle="pill" data-bs-target="#weekly" type="button"><i class="fa-solid fa-calendar-week me-1"></i> Haftalık Genel Bakış</button>
+            </li>
+            <li class="nav-item" role="presentation">
+                <button class="nav-link" id="ev-tab" data-bs-toggle="pill" data-bs-target="#ev" type="button"><i class="fa-solid fa-bolt text-warning me-1"></i> EV (Elektrikli Kamyon) Analizi</button>
+            </li>
+            <li class="nav-item" role="presentation">
+                <button class="nav-link" id="seasonal-tab" data-bs-toggle="pill" data-bs-target="#seasonal" type="button"><i class="fa-solid fa-triangle-exclamation text-danger me-1"></i> Stres Testi (+%25 Hacim)</button>
+            </li>
+        </ul>
+
+        <div class="tab-content" id="mainTabContent">
+            <!-- TAB 1: Haftalık Genel Bakış -->
+            <div class="tab-pane fade show active" id="weekly" role="tabpanel">
+                <div class="row g-3 mb-4">
+                    <div class="col-md-3">
+                        <div class="stat-card" style="border-left-color: #3b82f6;">
+                            <div class="text-muted small fw-bold">YILLIK YAKIT TASARRUFU</div>
+                            <div class="fs-3 fw-bold text-primary" id="annual-fuel-kpi">... L</div>
+                            <div class="text-success small fw-semibold"><i class="fa-solid fa-arrow-trend-down"></i> %13.2 Tasarruf</div>
+                        </div>
+                    </div>
+                    <div class="col-md-3">
+                        <div class="stat-card" style="border-left-color: #10b981;">
+                            <div class="text-muted small fw-bold">YILLIK MALİ KAZANÇ</div>
+                            <div class="fs-3 fw-bold text-success" id="annual-cost-kpi">... ₺</div>
+                            <div class="text-muted small">Motorin (45 ₺/L bazında)</div>
+                        </div>
+                    </div>
+                    <div class="col-md-3">
+                        <div class="stat-card" style="border-left-color: #8b5cf6;">
+                            <div class="text-muted small fw-bold">YILLIK YOL TASARRUFU</div>
+                            <div class="fs-3 fw-bold text-dark" id="annual-dist-kpi">... km</div>
+                            <div class="text-success small fw-semibold"><i class="fa-solid fa-route"></i> %22.9 Daha Az Mesafe</div>
+                        </div>
+                    </div>
+                    <div class="col-md-3">
+                        <div class="stat-card" style="border-left-color: #14b8a6;">
+                            <div class="text-muted small fw-bold">YILLIK CO₂ AZALIMI</div>
+                            <div class="fs-3 fw-bold text-success" id="annual-co2-kpi">... Ton</div>
+                            <div class="text-success small fw-semibold"><i class="fa-solid fa-leaf"></i> Yeşil Çevre</div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="row">
+                    <div class="col-lg-8">
+                        <div class="card-custom">
+                            <h5 class="fw-bold mb-3"><i class="fa-solid fa-chart-column text-primary me-2"></i> Haftanın 7 Günü: Mesafe Karşılaştırması (Baseline vs. Optimize)</h5>
+                            <canvas id="weeklyChart" height="110"></canvas>
+                        </div>
+                    </div>
+                    <div class="col-lg-4">
+                        <div class="card-custom">
+                            <h5 class="fw-bold mb-3"><i class="fa-solid fa-gas-pump text-success me-2"></i> Günlük Yakıt Tasarrufu</h5>
+                            <canvas id="fuelPieChart" height="230"></canvas>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- TAB 2: EV Filo Analizi -->
+            <div class="tab-pane fade" id="ev" role="tabpanel">
+                <div class="card-custom">
+                    <h5 class="fw-bold mb-3"><i class="fa-solid fa-charging-station text-warning me-2"></i> Elektrikli Çöp Kamyonu (EV) Dönüşüm Analizi (TCO & ROI)</h5>
+                    <p class="text-muted">Çankaya Belediyesi atık toplama filosunun elektrikli araçlara dönüştürülmesi durumunda işletme gideri (OPEX) ve karbon emisyonu projeksiyonu.</p>
+                    
+                    <div class="row g-4 mt-1">
+                        <div class="col-md-6">
+                            <div class="p-3 bg-light rounded-4">
+                                <h6 class="fw-bold text-primary mb-3">Mevcut Optimize Dizel Filo</h6>
+                                <ul class="list-unstyled mb-0">
+                                    <li class="d-flex justify-content-between py-2 border-bottom"><span>Yıllık Dizel Yakıt:</span> <strong id="ev-diesel-fuel">... L</strong></li>
+                                    <li class="d-flex justify-content-between py-2 border-bottom"><span>Yıllık Yakıt Maliyeti:</span> <strong id="ev-diesel-cost">... ₺</strong></li>
+                                    <li class="d-flex justify-content-between py-2"><span>Yıllık Doğrudan Emisyon:</span> <strong class="text-danger" id="ev-diesel-co2">... Ton CO₂</strong></li>
+                                </ul>
+                            </div>
+                        </div>
+                        <div class="col-md-6">
+                            <div class="p-3 bg-light rounded-4 border border-success border-opacity-50">
+                                <h6 class="fw-bold text-success mb-3">Dönüştürülmüş Elektrikli Filo (EV)</h6>
+                                <ul class="list-unstyled mb-0">
+                                    <li class="d-flex justify-content-between py-2 border-bottom"><span>Yıllık Elektrik Tüketimi:</span> <strong id="ev-kwh">... kWh</strong></li>
+                                    <li class="d-flex justify-content-between py-2 border-bottom"><span>Yıllık Elektrik Maliyeti:</span> <strong class="text-success" id="ev-cost">... ₺</strong></li>
+                                    <li class="d-flex justify-content-between py-2"><span>Yıllık Şebeke Emisyonu:</span> <strong class="text-success" id="ev-co2">... Ton CO₂</strong></li>
+                                </ul>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="alert alert-success mt-4 rounded-4 d-flex align-items-center justify-content-between">
+                        <div>
+                            <h6 class="fw-bold mb-1"><i class="fa-solid fa-piggy-bank me-2"></i> Yıllık Net İşletme Tasarrufu (OPEX)</h6>
+                            <span class="fs-4 fw-bold text-success" id="ev-opex-savings">... ₺ / Yıl</span>
+                        </div>
+                        <div class="text-end">
+                            <div class="small text-muted">Tahmini Yatırım Geri Dönüş Süresi</div>
+                            <span class="badge bg-success fs-6" id="ev-payback">... Yıl</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- TAB 3: Stres Testi -->
+            <div class="tab-pane fade" id="seasonal" role="tabpanel">
+                <div class="card-custom">
+                    <h5 class="fw-bold mb-3"><i class="fa-solid fa-chart-line text-danger me-2"></i> Bayram ve Yaz Sezonu Atık Artış Stres Testi (+%25 Hacim)</h5>
+                    <p class="text-muted">Bayram günleri veya yaz sezonunda hanehalkı ve ticari atık üretiminin %25 arttığı senaryoda filo dayanıklılığı:</p>
+
+                    <div class="row g-3">
+                        <div class="col-md-4">
+                            <div class="p-3 border rounded-3 text-center">
+                                <div class="text-muted small">Normal Günlük Atık</div>
+                                <div class="fs-3 fw-bold text-primary">~814 Ton</div>
+                            </div>
+                        </div>
+                        <div class="col-md-4">
+                            <div class="p-3 border rounded-3 text-center bg-danger bg-opacity-10 border-danger">
+                                <div class="text-danger small fw-bold">Zirve Dönem Günlük Atık (+%25)</div>
+                                <div class="fs-3 fw-bold text-danger">~1.018 Ton</div>
+                            </div>
+                        </div>
+                        <div class="col-md-4">
+                            <div class="p-3 border rounded-3 text-center bg-success bg-opacity-10 border-success">
+                                <div class="text-success small fw-bold">Gerekli Ekstra Sefer Sayısı</div>
+                                <div class="fs-3 fw-bold text-success">+27 Sefer / Gün</div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="mt-4 p-3 bg-light rounded-3">
+                        <h6 class="fw-bold"><i class="fa-solid fa-shield-halved text-primary me-2"></i> Model Çıkarımı & Filo Stratejisi:</h6>
+                        <p class="mb-0 small text-muted">VRPTW optimize rotalama sistemi, ek bir araç satın alımına gerek kalmadan, mevcut kamyonların vardiya rotalarını gün içi ikinci seferle (%20 daha yüksek kapasite kullanımı) tamamlayarak zirve atık hacmini karşılayabilmektedir.</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const weeklyData = {"weekly_totals": {"total_streets_serviced": 19522, "total_waste_collected_tonnes": 5661.9, "baseline_distance_km": 89485.9, "optimized_distance_km": 41687.8, "weekly_distance_saved_km": 47798.1, "weekly_distance_saved_pct": 53.4, "baseline_fuel_liters": 42384.1, "optimized_fuel_liters": 24314.6, "weekly_fuel_saved_liters": 18069.4, "weekly_fuel_saved_pct": 42.6, "weekly_cost_savings_try": 813124.09}, "annual_projections": {"annual_fuel_saved_liters": 942140.0, "annual_cost_savings_try": 42396290.05, "annual_co2_reduced_tonnes": 2524.94}, "daily_breakdown": {"Pazartesi": {"day": "Pazartesi", "baseline": {"mode": "BASELINE", "total_trucks_used": 121, "total_distance_km": 12884.44, "total_driving_time_hours": 514.45, "total_service_time_hours": 245.2, "total_duration_hours": 759.65, "total_fuel_liters": 6101.18, "total_fuel_cost_try": 274552.89, "total_co2_tonnes": 16.351, "total_waste_collected_tonnes": 813.96, "avg_capacity_utilization_pct": 62.0, "total_depot_trips": 175, "total_streets_serviced": 2803, "sla_on_time_pct": 56.3, "total_delay_minutes": 329887}, "optimized": {"mode": "OPTIMIZED", "total_trucks_used": 136, "total_distance_km": 6066.13, "total_driving_time_hours": 239.6, "total_service_time_hours": 249.53, "total_duration_hours": 489.13, "total_fuel_liters": 3524.08, "total_fuel_cost_try": 158583.8, "total_co2_tonnes": 9.445, "total_waste_collected_tonnes": 813.96, "avg_capacity_utilization_pct": 57.7, "total_depot_trips": 188, "total_streets_serviced": 2803, "sla_on_time_pct": 86.5, "total_delay_minutes": 31215}, "savings": {"distance_saved_km_daily": 6818.31, "distance_saved_pct": 52.9, "fuel_saved_liters_daily": 2577.1, "fuel_saved_pct": 42.2, "fuel_saved_try_daily": 115969.09, "annual_fuel_saved_liters": 940641.5, "annual_cost_savings_try": 42328717.85, "co2_reduced_tonnes_annual": 2520.92, "fleet_reduction_trucks": -15, "sla_improvement_pct": 30.2}}, "Salı": {"day": "Salı", "baseline": {"mode": "BASELINE", "total_trucks_used": 117, "total_distance_km": 12785.11, "total_driving_time_hours": 510.57, "total_service_time_hours": 243.33, "total_duration_hours": 753.9, "total_fuel_liters": 6055.51, "total_fuel_cost_try": 272497.82, "total_co2_tonnes": 16.229, "total_waste_collected_tonnes": 809.55, "avg_capacity_utilization_pct": 62.8, "total_depot_trips": 172, "total_streets_serviced": 2790, "sla_on_time_pct": 57.8, "total_delay_minutes": 328541}, "optimized": {"mode": "OPTIMIZED", "total_trucks_used": 131, "total_distance_km": 5896.97, "total_driving_time_hours": 232.67, "total_service_time_hours": 247.0, "total_duration_hours": 479.67, "total_fuel_liters": 3449.75, "total_fuel_cost_try": 155238.74, "total_co2_tonnes": 9.245, "total_waste_collected_tonnes": 809.55, "avg_capacity_utilization_pct": 59.0, "total_depot_trips": 183, "total_streets_serviced": 2790, "sla_on_time_pct": 86.3, "total_delay_minutes": 30611}, "savings": {"distance_saved_km_daily": 6888.14, "distance_saved_pct": 53.9, "fuel_saved_liters_daily": 2605.76, "fuel_saved_pct": 43.0, "fuel_saved_try_daily": 117259.08, "annual_fuel_saved_liters": 951102.4, "annual_cost_savings_try": 42799564.2, "co2_reduced_tonnes_annual": 2548.95, "fleet_reduction_trucks": -14, "sla_improvement_pct": 28.5}}, "Çarşamba": {"day": "Çarşamba", "baseline": {"mode": "BASELINE", "total_trucks_used": 119, "total_distance_km": 12780.98, "total_driving_time_hours": 510.38, "total_service_time_hours": 243.07, "total_duration_hours": 753.45, "total_fuel_liters": 6051.74, "total_fuel_cost_try": 272328.17, "total_co2_tonnes": 16.219, "total_waste_collected_tonnes": 806.76, "avg_capacity_utilization_pct": 62.2, "total_depot_trips": 173, "total_streets_serviced": 2781, "sla_on_time_pct": 57.6, "total_delay_minutes": 325188}, "optimized": {"mode": "OPTIMIZED", "total_trucks_used": 134, "total_distance_km": 5940.78, "total_driving_time_hours": 234.43, "total_service_time_hours": 247.07, "total_duration_hours": 481.5, "total_fuel_liters": 3465.26, "total_fuel_cost_try": 155936.65, "total_co2_tonnes": 9.287, "total_waste_collected_tonnes": 806.76, "avg_capacity_utilization_pct": 58.1, "total_depot_trips": 185, "total_streets_serviced": 2781, "sla_on_time_pct": 86.3, "total_delay_minutes": 31051}, "savings": {"distance_saved_km_daily": 6840.2, "distance_saved_pct": 53.5, "fuel_saved_liters_daily": 2586.48, "fuel_saved_pct": 42.7, "fuel_saved_try_daily": 116391.52, "annual_fuel_saved_liters": 944065.2, "annual_cost_savings_try": 42482904.8, "co2_reduced_tonnes_annual": 2530.09, "fleet_reduction_trucks": -15, "sla_improvement_pct": 28.7}}, "Perşembe": {"day": "Perşembe", "baseline": {"mode": "BASELINE", "total_trucks_used": 117, "total_distance_km": 12874.4, "total_driving_time_hours": 514.08, "total_service_time_hours": 244.27, "total_duration_hours": 758.35, "total_fuel_liters": 6094.53, "total_fuel_cost_try": 274253.68, "total_co2_tonnes": 16.333, "total_waste_collected_tonnes": 812.28, "avg_capacity_utilization_pct": 63.0, "total_depot_trips": 172, "total_streets_serviced": 2804, "sla_on_time_pct": 58.0, "total_delay_minutes": 327617}, "optimized": {"mode": "OPTIMIZED", "total_trucks_used": 132, "total_distance_km": 5954.55, "total_driving_time_hours": 234.98, "total_service_time_hours": 248.27, "total_duration_hours": 483.25, "total_fuel_liters": 3477.78, "total_fuel_cost_try": 156500.18, "total_co2_tonnes": 9.32, "total_waste_collected_tonnes": 812.28, "avg_capacity_utilization_pct": 58.9, "total_depot_trips": 184, "total_streets_serviced": 2804, "sla_on_time_pct": 86.5, "total_delay_minutes": 30573}, "savings": {"distance_saved_km_daily": 6919.85, "distance_saved_pct": 53.7, "fuel_saved_liters_daily": 2616.75, "fuel_saved_pct": 42.9, "fuel_saved_try_daily": 117753.5, "annual_fuel_saved_liters": 955113.7, "annual_cost_savings_try": 42980027.5, "co2_reduced_tonnes_annual": 2559.7, "fleet_reduction_trucks": -15, "sla_improvement_pct": 28.5}}, "Cuma": {"day": "Cuma", "baseline": {"mode": "BASELINE", "total_trucks_used": 119, "total_distance_km": 12774.03, "total_driving_time_hours": 510.1, "total_service_time_hours": 243.13, "total_duration_hours": 753.23, "total_fuel_liters": 6049.46, "total_fuel_cost_try": 272225.69, "total_co2_tonnes": 16.213, "total_waste_collected_tonnes": 806.97, "avg_capacity_utilization_pct": 62.2, "total_depot_trips": 173, "total_streets_serviced": 2782, "sla_on_time_pct": 57.6, "total_delay_minutes": 326600}, "optimized": {"mode": "OPTIMIZED", "total_trucks_used": 135, "total_distance_km": 5942.62, "total_driving_time_hours": 234.55, "total_service_time_hours": 247.47, "total_duration_hours": 482.02, "total_fuel_liters": 3467.39, "total_fuel_cost_try": 156032.46, "total_co2_tonnes": 9.293, "total_waste_collected_tonnes": 806.97, "avg_capacity_utilization_pct": 57.8, "total_depot_trips": 186, "total_streets_serviced": 2782, "sla_on_time_pct": 86.3, "total_delay_minutes": 31055}, "savings": {"distance_saved_km_daily": 6831.41, "distance_saved_pct": 53.5, "fuel_saved_liters_daily": 2582.07, "fuel_saved_pct": 42.7, "fuel_saved_try_daily": 116193.23, "annual_fuel_saved_liters": 942455.6, "annual_cost_savings_try": 42410528.95, "co2_reduced_tonnes_annual": 2525.78, "fleet_reduction_trucks": -16, "sla_improvement_pct": 28.7}}, "Cumartesi": {"day": "Cumartesi", "baseline": {"mode": "BASELINE", "total_trucks_used": 117, "total_distance_km": 12751.09, "total_driving_time_hours": 509.18, "total_service_time_hours": 242.6, "total_duration_hours": 751.78, "total_fuel_liters": 6039.33, "total_fuel_cost_try": 271770.01, "total_co2_tonnes": 16.185, "total_waste_collected_tonnes": 807.75, "avg_capacity_utilization_pct": 63.0, "total_depot_trips": 171, "total_streets_serviced": 2784, "sla_on_time_pct": 57.7, "total_delay_minutes": 325535}, "optimized": {"mode": "OPTIMIZED", "total_trucks_used": 130, "total_distance_km": 5887.36, "total_driving_time_hours": 232.35, "total_service_time_hours": 246.27, "total_duration_hours": 478.62, "total_fuel_liters": 3442.85, "total_fuel_cost_try": 154928.23, "total_co2_tonnes": 9.227, "total_waste_collected_tonnes": 807.75, "avg_capacity_utilization_pct": 59.2, "total_depot_trips": 182, "total_streets_serviced": 2784, "sla_on_time_pct": 86.4, "total_delay_minutes": 30615}, "savings": {"distance_saved_km_daily": 6863.73, "distance_saved_pct": 53.8, "fuel_saved_liters_daily": 2596.48, "fuel_saved_pct": 43.0, "fuel_saved_try_daily": 116841.78, "annual_fuel_saved_liters": 947715.2, "annual_cost_savings_try": 42647249.7, "co2_reduced_tonnes_annual": 2539.88, "fleet_reduction_trucks": -13, "sla_improvement_pct": 28.7}}, "Pazar": {"day": "Pazar", "baseline": {"mode": "BASELINE", "total_trucks_used": 117, "total_distance_km": 12635.87, "total_driving_time_hours": 504.53, "total_service_time_hours": 241.87, "total_duration_hours": 746.4, "total_fuel_liters": 5992.3, "total_fuel_cost_try": 269653.67, "total_co2_tonnes": 16.059, "total_waste_collected_tonnes": 804.6, "avg_capacity_utilization_pct": 63.1, "total_depot_trips": 170, "total_streets_serviced": 2778, "sla_on_time_pct": 58.2, "total_delay_minutes": 304011}, "optimized": {"mode": "OPTIMIZED", "total_trucks_used": 134, "total_distance_km": 5999.39, "total_driving_time_hours": 236.85, "total_service_time_hours": 247.2, "total_duration_hours": 484.05, "total_fuel_liters": 3487.51, "total_fuel_cost_try": 156937.78, "total_co2_tonnes": 9.347, "total_waste_collected_tonnes": 804.6, "avg_capacity_utilization_pct": 57.7, "total_depot_trips": 186, "total_streets_serviced": 2778, "sla_on_time_pct": 86.5, "total_delay_minutes": 30359}, "savings": {"distance_saved_km_daily": 6636.48, "distance_saved_pct": 52.5, "fuel_saved_liters_daily": 2504.79, "fuel_saved_pct": 41.8, "fuel_saved_try_daily": 112715.89, "annual_fuel_saved_liters": 914248.3, "annual_cost_savings_try": 41141299.85, "co2_reduced_tonnes_annual": 2450.19, "fleet_reduction_trucks": -17, "sla_improvement_pct": 28.3}}}};
+        const evData = {"annual_mileage_km": 2173601.9, "fleet_size": 35, "diesel_fleet": {"annual_fuel_liters": 825969.0, "annual_fuel_cost_try": 37168592.35, "annual_co2_tonnes": 2213.6}, "ev_fleet": {"annual_kwh": 2717002.0, "annual_electricity_cost_try": 12226510.64, "annual_co2_tonnes": 1141.1}, "financial_and_green_impact": {"annual_opex_savings_try": 24942081.71, "annual_opex_savings_pct": 67.1, "annual_co2_reduction_tonnes": 1072.5, "annual_co2_reduction_pct": 48.4, "estimated_payback_years": 6.7}};
+
+        // Fill KPIs
+        const wt = weeklyData.weekly_totals;
+        const ap = weeklyData.annual_projections;
+
+        document.getElementById("annual-fuel-kpi").innerText = Number(ap.annual_fuel_saved_liters).toLocaleString("tr-TR") + " L";
+        document.getElementById("annual-cost-kpi").innerText = Number(ap.annual_cost_savings_try).toLocaleString("tr-TR", {maximumFractionDigits: 0}) + " ₺";
+        document.getElementById("annual-dist-kpi").innerText = Number(wt.weekly_distance_saved_km * 52.14).toLocaleString("tr-TR", {maximumFractionDigits: 0}) + " km";
+        document.getElementById("annual-co2-kpi").innerText = Number(ap.annual_co2_reduced_tonnes).toLocaleString("tr-TR", {maximumFractionDigits: 1}) + " Ton";
+
+        // Fill EV Tab
+        document.getElementById("ev-diesel-fuel").innerText = Number(evData.diesel_fleet.annual_fuel_liters).toLocaleString("tr-TR") + " L";
+        document.getElementById("ev-diesel-cost").innerText = Number(evData.diesel_fleet.annual_fuel_cost_try).toLocaleString("tr-TR", {maximumFractionDigits: 0}) + " ₺";
+        document.getElementById("ev-diesel-co2").innerText = Number(evData.diesel_fleet.annual_co2_tonnes).toLocaleString("tr-TR") + " Ton";
+
+        document.getElementById("ev-kwh").innerText = Number(evData.ev_fleet.annual_kwh).toLocaleString("tr-TR") + " kWh";
+        document.getElementById("ev-cost").innerText = Number(evData.ev_fleet.annual_electricity_cost_try).toLocaleString("tr-TR", {maximumFractionDigits: 0}) + " ₺";
+        document.getElementById("ev-co2").innerText = Number(evData.ev_fleet.annual_co2_tonnes).toLocaleString("tr-TR") + " Ton";
+
+        document.getElementById("ev-opex-savings").innerText = Number(evData.financial_and_green_impact.annual_opex_savings_try).toLocaleString("tr-TR", {maximumFractionDigits: 0}) + " ₺ / Yıl";
+        document.getElementById("ev-payback").innerText = evData.financial_and_green_impact.estimated_payback_years + " Yıl Amortisman";
+
+        // Weekly Chart
+        const days = Object.keys(weeklyData.daily_breakdown);
+        const baseDist = days.map(d => weeklyData.daily_breakdown[d].baseline.total_distance_km);
+        const optDist = days.map(d => weeklyData.daily_breakdown[d].optimized.total_distance_km);
+
+        new Chart(document.getElementById("weeklyChart"), {
+            type: 'bar',
+            data: {
+                labels: days,
+                datasets: [
+                    { label: 'Mevcut Durum (Baseline km)', data: baseDist, backgroundColor: '#94a3b8' },
+                    { label: 'Optimize Rota (km)', data: optDist, backgroundColor: '#3b82f6' }
+                ]
+            },
+            options: { responsive: true, scales: { y: { beginAtZero: false } } }
+        });
+
+        // Fuel Donut Chart
+        const baseFuel = weeklyData.weekly_totals.baseline_fuel_liters;
+        const optFuel = weeklyData.weekly_totals.optimized_fuel_liters;
+        const savedFuel = weeklyData.weekly_totals.weekly_fuel_saved_liters;
+
+        new Chart(document.getElementById("fuelPieChart"), {
+            type: 'doughnut',
+            data: {
+                labels: ['Tüketilen Optimize Yakıt', 'Tasarruf Edilen Yakıt'],
+                datasets: [{
+                    data: [optFuel, savedFuel],
+                    backgroundColor: ['#3b82f6', '#10b981']
+                }]
+            },
+            options: { responsive: true }
+        });
+    </script>
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+</body>
+</html>

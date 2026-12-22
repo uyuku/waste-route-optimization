@@ -1,0 +1,3 @@
+0e2a01ded97d55e7f9e40387ba6f700f36590c1122ed0929b1e578f2272b8a81  tests/conftest.py
+70e67ca4e5e0fe2fd3fadfa875e3481353cb6647b728da088df891e6191c90e4  tests/test_contract.py
+ecd536eca251c6a7451f5b807c6bc29642178d5c6c90015de5675d6db167c6e0  scripts/verify_contract.sh

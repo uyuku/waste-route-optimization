@@ -1,0 +1,34 @@
+--- a/build_unified_app.py	2026-09-24 10:28:20.307500780 +0000
++++ b/build_unified_app.py	2026-09-24 10:31:28.901603653 +0000
+@@ -1451,7 +1451,8 @@
+         function buildContinuousTrajectory(steps) {{
+             const points = [];
+             const stepMeta = [];
+-            if (!steps || steps.length === 0) return {{ points: [], totalMeters: 0, stepMeta: [] }};
++            const discontinuities = [];
++            if (!steps || steps.length === 0) return {{ points: [], totalMeters: 0, stepMeta: [], discontinuities: [] }};
+ 
+             steps.forEach((s, sIdx) => {{
+                 const sTransitStartDist = points.length > 0 ? points[points.length - 1].cumDist : 0;
+@@ -1503,7 +1504,11 @@
+                             cumDist: prevDist + legDist
+                         }});
+                     }});
+-                }} else {{
++                }} else if (!(s.transit_coords && s.transit_coords.length > 0) && Number.isFinite(s.lat) && Number.isFinite(s.lon)) {{
++                    if (points.length > 0) {{
++                        const gap = haversineMeters(points[points.length - 1].lat, points[points.length - 1].lon, s.lat, s.lon);
++                        if (gap > 25) discontinuities.push({{ step: sIdx, meters: Math.round(gap) }});
++                    }}
+                     const prevDist = points.length > 0 ? points[points.length - 1].cumDist : 0;
+                     points.push({{
+                         lat: s.lat,
+@@ -1526,7 +1531,7 @@
+             }});
+ 
+             const totalMeters = points.length > 0 ? points[points.length - 1].cumDist : 0;
+-            return {{ points, totalMeters, stepMeta }};
++            return {{ points, totalMeters, stepMeta, discontinuities }};
+         }}
+ 
+         function createTruckMarker(lat, lon, angle, phase) {{

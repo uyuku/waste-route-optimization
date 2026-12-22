@@ -1,0 +1,33 @@
+Merhaba Claude,
+
+Sana Ankara Çankaya Belediyesi'nin 124 mahallesi (1.713 sokak) için geliştirdiğimiz Katı Atık Toplama Rota Optimizasyonu (CARP) projesine ait temel kod, veri ve simülasyon çıktılarını iletiyorum.
+
+Ekteki dosyalar:
+1. 01_PROJECT_AND_AUDIT_BRIEF.md - Proje özeti, matematiksel model, formüller ve denetim yönergesi
+2. 02_neighborhood_pipeline.py - OSM yol ağı, OR-Tools CARP çözücü ve doğrulama motoru
+3. 03_build_unified_app.py - Fiziksel yol animasyonu, Leaflet arayüzü ve koordinat enterpolasyonu
+4. 04_cankaya_master_summary.json - 124 mahallenin tamamının tasarruf ve metrik özeti
+5. 05_cankaya_cop_takvimi_sample.csv - Belediye resmi çöp toplama takviminden örnek veri
+6. 06_cukurambar_detailed_simulation.json - Çukurambar (18 sokak) tam rota ve koordinat simülasyon raporu
+7. 07_mutlukent_route_report.json - Mutlukent (66 sokak) adım adım optimizasyon raporu
+8. 08_metrics_and_physics.py - Yakıt, emisyon, maliyet ve zaman hesaplama fonksiyonları
+9. 09_verify_simulation.py - 7/7 geçen otomatik matematiksel ve fiziksel doğrulama testi
+
+Lütfen kıdemli bir Yöneylem Araştırması (Operations Research) ve Yazılım Mimarisi Denetçisi olarak bu sistemi detaylı incele. Özellikle şu soruları yanıtla:
+
+1. MATEMATİKSEL VE FİZİKSEL TUTARLILIK:
+   - "Hizmet Mesafesi Korunumu" (Delta_Total == Delta_Deadhead) teoremi ve OR-Tools CARP modellemesi doğru uygulanmış mı?
+   - 694 km (%29.4) toplam tasarruf ve %51.1 intikal tasarrufu matematiksel olarak tutarlı mı?
+   - Yakıt (38 L/100km), CO2 ve finansal katsayılar gerçekçi mi?
+
+2. KISIT VE SINIR KOŞULLARI:
+   - Belediye takvimindeki sabit giriş ve çıkış sokakları rotalarda bozulmadan korunmuş mu?
+   - Tek yönlü sokaklar ve OSM yol ağı yön kısıtları ihlal edilmiş mi?
+
+3. YOL SİMÜLASYONU VE KOORDİNAT SÜREKLİLİĞİ:
+   - 03_build_unified_app.py içerisindeki buildContinuousTrajectory ve setTrajectoryDistance fonksiyonları fiziksel yol geometrisini kesintisiz takip ediyor mu? Kamyonun ışınlanması veya ada merkezlerine atlaması tamamen engellenmiş mi?
+
+4. RİSKLER VE ÖNERİLER:
+   - Belediye başkanlığına ve temizlik işleri müdürlüğüne sunum yapmadan önce dikkat etmemiz gereken operasyonel açıklar, eksiklikler veya iyileştirilebilecek yönler nelerdir?
+
+Detaylı ve tarafsız bir denetim raporu hazırlamanı rica ediyorum.
