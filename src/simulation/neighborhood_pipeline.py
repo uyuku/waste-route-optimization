@@ -37,7 +37,7 @@ import re
 import json
 import logging
 import math
-from typing import Dict, List, Any, Tuple, Optional
+from typing import Any, Dict, Iterable, List, Optional, Tuple
 import numpy as np
 import pandas as pd
 import networkx as nx
@@ -47,7 +47,7 @@ from shapely import prepare
 from shapely.geometry import Point
 
 from src.boundaries import EDGE_BUFFER_M, M_PER_DEG, load_boundaries
-from src.road_network import RoadGraphMissing, Router, load_city_network, split_names, subgraph_in_bbox
+from src.road_network import RoadGraphMissing, Router, haversine_m, load_city_network, split_names, subgraph_in_bbox
 from src.assumptions import value as assumed
 from src.schedule import InvalidWindow, clock_to_min, load_schedule, parse_window, shift_of, window_text
 from src.service_walk import ServiceWalk, build_walk
@@ -86,21 +86,21 @@ TRUCK_CAPACITY_KG_DEFAULT = assumed("truck_capacity_kg")  # ASSUMED
 
 CONFIRMED_TIERS = ("exact", "alias")
 ROUTING_MARGIN_M = 1500.0
+DEPOT_STOP = -1
 
 
 class NeighborhoodPipeline:
     def __init__(self, mahalle_name: str, day: str = "Pazartesi", shift: Optional[str] = None,
                  schedule_csv: str = SCHEDULE_CSV_PATH,
                  depot_node: Optional[int] = None,
-                 depot_query: Optional[str] = None,
-                 truck_capacity_kg: float = TRUCK_CAPACITY_KG_DEFAULT):
+                 depot_latlon: Optional[Tuple[float, float]] = None,
+                 depot_is_assumed: bool = False,
+                 truck_capacity_kg: Optional[float] = None):
         """
-        depot_node: Gerçek garaj/depo OSM düğüm ID'si (biliniyorsa doğrudan verilir).
-        depot_query: depot_node verilmediyse, OSM'den geocode edilecek adres/sorgu
-                     (örn. "Çankaya Belediyesi Temizlik İşleri Müdürlüğü, Ankara").
-        truck_capacity_kg: Gerçek kamyon kapasitesi. Varsayılan 20 ton (18-22 ton
-                     aralığının ortası) YALNIZCA gerçek değer verilmediğinde kullanılır
-                     ve rapora "assumed_capacity" olarak açıkça işaretlenir.
+        depot_node        Depo olarak kullanılacak OSM düğümü.
+        depot_latlon      Depo koordinatı; yol ağı yüklenince en yakın düğüme bağlanır.
+        depot_is_assumed  Depo konumu belediyece doğrulanmadıysa True; raporlara taşınır.
+        truck_capacity_kg Gerçek kapasite. Verilmezse varsayılan değer kullanılır ve ASSUMED olarak işaretlenir.
         """
         self.mahalle_name = mahalle_name.strip()
         self.day = day.strip()
@@ -108,9 +108,10 @@ class NeighborhoodPipeline:
         self.slug = slugify(self.mahalle_name)
         self.schedule_csv = schedule_csv
         self.depot_node = depot_node
-        self.depot_query = depot_query
-        self.truck_capacity_kg = truck_capacity_kg
-        self.capacity_is_assumed = (truck_capacity_kg == TRUCK_CAPACITY_KG_DEFAULT)
+        self.depot_latlon = depot_latlon
+        self.depot_is_assumed = depot_is_assumed
+        self.capacity_is_assumed = truck_capacity_kg is None
+        self.truck_capacity_kg = TRUCK_CAPACITY_KG_DEFAULT if truck_capacity_kg is None else truck_capacity_kg
 
         self.graph_path = f"data/processed/{self.slug}_road_graph.graphml"
         self.output_html_path = f"output/{self.slug}_route_comparison.html"
@@ -124,6 +125,7 @@ class NeighborhoodPipeline:
         self.osm_street_edges: Dict[str, List[Any]] = {}
         self.names_outside_area: set = set()
         self._matches: Dict[str, Match] = {}
+        self._unreachable: set = set()
         self._walks: Dict[str, ServiceWalk] = {}
         self.streets: List[Dict[str, Any]] = []
 
@@ -381,8 +383,19 @@ class NeighborhoodPipeline:
         self.boundary_source = boundary["source"]
         self.area = boundary["geom"].buffer(EDGE_BUFFER_M / M_PER_DEG)
         prepare(self.area)
-        self.G = subgraph_in_bbox(load_city_network(), boundary["geom"].bounds, ROUTING_MARGIN_M)
+        bounds = boundary["geom"].bounds
+        if self.depot_latlon:
+            lat, lon = self.depot_latlon
+            bounds = (min(bounds[0], lon), min(bounds[1], lat), max(bounds[2], lon), max(bounds[3], lat))
+        self.G = subgraph_in_bbox(load_city_network(), bounds, ROUTING_MARGIN_M)
         self.G_undirected = None
+        if self.depot_latlon:
+            self.depot_node = self._nearest_main_node(*self.depot_latlon)
+
+    def _nearest_main_node(self, lat: float, lon: float) -> int:
+        """Koordinata en yakın, ağın ana (güçlü bağlı) bileşenindeki düğüm."""
+        main = max(nx.strongly_connected_components(self.G), key=len)
+        return min(main, key=lambda n: (haversine_m(lat, lon, *self._node_latlon(n)), n))
 
     def _router(self, undirected: bool = False) -> Router:
         key = (id(self.G), self.G.number_of_nodes(), self.G.number_of_edges(), undirected)
@@ -414,6 +427,10 @@ class NeighborhoodPipeline:
         return found
 
     def _resolve_path(self, u: int, v: int) -> Tuple[List[int], float, bool]:
+        """
+        (düğümler, metre, ters_yön_zorlandı). Yönlü yol yoksa tek yönler yok sayılarak aranır ve
+        işaretlenir. O da yoksa ([], inf, True) döner: sonlu mesafe ya da çizgi uydurulmaz.
+        """
         if u == v:
             return [u], 0.0, False
         directed = self._directed_path(u, v)
@@ -423,7 +440,20 @@ class NeighborhoodPipeline:
         if undirected is not None:
             self.match_stats["undirected_fallback_used"] += 1
             return undirected[0], undirected[1], True
-        return [u, v], float("inf"), True
+        self._unreachable.add((u, v))
+        self.match_stats["unreachable_pairs"] = len(self._unreachable)
+        return [], math.inf, True
+
+    def _leg_m(self, u: int, v: int) -> float:
+        """Çözücü matrisi için mesafe: yönlü, yoksa yönsüz, o da yoksa belgelenmiş büyük M."""
+        d = self._router().distance(u, v)
+        if not math.isfinite(d):
+            d = self._router(undirected=True).distance(u, v)
+        if not math.isfinite(d):
+            self._unreachable.add((u, v))
+            self.match_stats["unreachable_pairs"] = len(self._unreachable)
+            return float(BIG_M_UNREACHABLE_METERS)
+        return d
 
     def _find_osm_edges_with_tier(self, csv_name: str) -> Tuple[List[Any], str]:
         """Takvim adının OSM kenarları ve eşleşme kademesi (exact, alias, fuzzy, none)."""
@@ -565,140 +595,176 @@ class NeighborhoodPipeline:
         d = self.G.nodes[node]
         return float(d["y"]), float(d["x"])
 
-    def _get_transit(self, u: int, v: int) -> Tuple[float, List[Tuple[float, float]]]:
-        if u == v:
-            return 0.0, [(float(self.G.nodes[u]["y"]), float(self.G.nodes[u]["x"]))]
-        path, dist, _forced = self._resolve_path(u, v)
-        return dist, self._get_path_coords(path)
+    # =========================================================================
+    # SİMÜLASYON
+    # =========================================================================
 
-    def _simulate_route(self, sequence: List[int], name: str, respect_wait: bool = True) -> Dict[str, Any]:
-        total_deadhead_m = 0.0
-        total_service_m = 0.0
-        total_extra_depot_m = 0.0
-        full_coords: List[Tuple[float, float]] = []
-        step_details = []
-        depot_trips = 0
-        capacity_warnings = []
+    @staticmethod
+    def _clock(minutes: float) -> str:
+        return f"{int(minutes // 60) % 24:02d}:{int(minutes % 60):02d}"
 
-        curr_node = self.streets[sequence[0]]["entry_node"]
-        current_time_min = self.streets[0]["start_min"]
-        total_wait_min = 0.0
-        total_load_kg = 0.0
-        load_since_depot_kg = 0.0
+    @staticmethod
+    def _travel_min(meters: float) -> float:
+        return meters / 1000.0 / AVG_SPEED_KMH * 60.0
 
-        for step_no, node_idx in enumerate(sequence, start=1):
-            street = self.streets[node_idx]
+    @staticmethod
+    def _service_min(street: Dict[str, Any]) -> float:
+        """Sokağın kendisi toplama hızıyla, parçalar arası bağlantı seyir hızıyla geçilir."""
+        connector = street.get("service_connector_m", 0.0)
+        collecting = street["service_dist_m"] - connector
+        return collecting / 1000.0 * SERVICE_TIME_PER_KM_MIN + SERVICE_TIME_PER_VISIT_MIN + connector / 1000.0 / AVG_SPEED_KMH * 60.0
+
+    @staticmethod
+    def _ends(street: Dict[str, Any], reverse: bool) -> Tuple[int, int]:
+        ends = (street["entry_node"], street["exit_node"])
+        return ends[::-1] if reverse else ends
+
+    def _with_depot_stops(self, sequence: List[int]) -> List[int]:
+        """Kapasite aşılacaksa sokaktan önce boşaltma durağı (DEPOT_STOP) ekler. Depo yoksa sıra değişmez."""
+        if self.depot_node is None:
+            return [i for i in sequence if i != DEPOT_STOP]
+        out, load = [], 0.0
+        for i in sequence:
+            if i == DEPOT_STOP:
+                if load > 0:
+                    out.append(i)
+                load = 0.0
+                continue
+            demand = self.streets[i]["demand_kg"]
+            if load > 0 and load + demand > self.truck_capacity_kg:
+                out.append(DEPOT_STOP)
+                load = 0.0
+            out.append(i)
+            load += demand
+        return out
+
+    def _transit_step(self, u: int, v: int) -> Dict[str, Any]:
+        """Bir intikalin mesafesi, geometrisi ve bayrakları. Ulaşılamıyorsa mesafe None, geometri boştur."""
+        path, dist, forced = self._resolve_path(u, v)
+        reachable = math.isfinite(dist)
+        return {
+            "transit_dist_m": round(dist, 1) if reachable else None,
+            "transit_coords": self._get_path_coords(path) if reachable else [],
+            "transit_unreachable": not reachable,
+            "transit_forced_undirected": forced and reachable,
+            "_meters": dist if reachable else 0.0,
+        }
+
+    def _simulate_route(self, sequence: List[int], name: str, respect_wait: bool = True,
+                        reverse: Iterable[int] = ()) -> Dict[str, Any]:
+        """
+        Verilen sırayı dakika dakika yürütür. Mevcut sıra ve optimize sıra aynı kurallarla ölçülür.
+
+        sequence  sokak indisleri; DEPOT_STOP boşaltma durağıdır, kapasite gerektiriyorsa kendiliğinden eklenir.
+        reverse   ters yönde kat edilecek sokakların indisleri (yalnızca iki yönlü sokaklar).
+
+        extra_depot_distance_km depoya gidişi ve depodan dönüşü birlikte içerir.
+        """
+        reverse = set(reverse)
+        order = self._with_depot_stops(list(sequence))
+        first = next(i for i in order if i != DEPOT_STOP)
+        node = self._ends(self.streets[first], first in reverse)[0]
+        start = clock = float(self.streets[first]["start_min"])
+
+        deadhead = service = depot_m = connector = waited = load = total_load = 0.0
+        steps: List[Dict[str, Any]] = []
+        warnings: List[Dict[str, Any]] = []
+        violations: List[Dict[str, Any]] = []
+        visit_no, from_depot = 0, False
+
+        for i in order:
+            if i == DEPOT_STOP:
+                leg = self._transit_step(node, self.depot_node)
+                meters = leg.pop("_meters")
+                depot_m += meters
+                arrive = clock + self._travel_min(meters)
+                clock = arrive + UNLOAD_TIME_MIN
+                lat, lon = self._node_latlon(self.depot_node)
+                steps.append({
+                    "step": visit_no + 0.5, "type": "DEPOT_TRIP", "street": "DEPO (boşaltma)", **leg,
+                    "load_before_kg": round(load, 1), "arrival_time": self._clock(arrive), "departure_time": self._clock(clock),
+                    "arrival_min": round(arrive, 2), "service_start_min": round(arrive, 2), "departure_min": round(clock, 2),
+                    "service_coords": [], "lat": lat, "lon": lon, "depot_is_assumed": self.depot_is_assumed,
+                    "cum_dist_km": round((deadhead + service + depot_m) / 1000.0, 2),
+                })
+                node, load, from_depot = self.depot_node, 0.0, True
+                continue
+
+            street = self.streets[i]
+            entry, leave = self._ends(street, i in reverse)
+            visit_no += 1
             demand = street["demand_kg"]
+            if self.depot_node is None and load > 0 and load + demand > self.truck_capacity_kg:
+                warnings.append({"before_street": street["street"], "load_at_trigger_kg": round(load, 1),
+                                 "truck_capacity_kg": self.truck_capacity_kg,
+                                 "note": "Depo konumu tanımlı değil; boşaltma seferi hesaplanamadı."})
+                load = 0.0
 
-            # Kapasite / depo kontrolü
-            if load_since_depot_kg + demand > self.truck_capacity_kg:
-                if self.depot_node is not None:
-                    to_depot_dist, to_depot_coords = self._get_transit(curr_node, self.depot_node)
-                    total_extra_depot_m += to_depot_dist
-                    full_coords.extend(to_depot_coords)
-                    depot_lat = float(self.G.nodes[self.depot_node]["y"])
-                    depot_lon = float(self.G.nodes[self.depot_node]["x"])
-                    depot_transit_time_min = (to_depot_dist / 1000.0) / AVG_SPEED_KMH * 60.0
-                    depot_arr_min = current_time_min + depot_transit_time_min
-                    current_time_min = depot_arr_min + 10.0
-                    step_details.append({
-                        "step": step_no - 0.5,
-                        "type": "DEPOT_TRIP",
-                        "street": "DEPO (boşaltma)",
-                        "transit_dist_m": round(to_depot_dist, 1),
-                        "load_before_kg": round(load_since_depot_kg, 1),
-                        "arrival_time": f"{int(depot_arr_min // 60) % 24:02d}:{int(depot_arr_min % 60):02d}",
-                        "departure_time": f"{int(current_time_min // 60) % 24:02d}:{int(current_time_min % 60):02d}",
-                        "transit_coords": to_depot_coords,
-                        "service_coords": [],
-                        "lat": depot_lat,
-                        "lon": depot_lon,
-                    })
-                    depot_trips += 1
-                    curr_node = self.depot_node
-                    load_since_depot_kg = 0.0
-                else:
-                    capacity_warnings.append({
-                        "before_street": street["street"],
-                        "load_at_trigger_kg": round(load_since_depot_kg, 1),
-                        "truck_capacity_kg": self.truck_capacity_kg,
-                        "note": "Gerçek depo/garaj konumu tanımlı değil, çoklu tur rotası HESAPLANAMADI."
-                    })
-
-            transit_dist, transit_coords = self._get_transit(curr_node, street["entry_node"])
-            total_deadhead_m += transit_dist
-            full_coords.extend(transit_coords)
-
-            transit_time_min = (transit_dist / 1000.0) / AVG_SPEED_KMH * 60.0
-            arrival_time_min = current_time_min + transit_time_min
-
-            wait_min = 0.0
-            if respect_wait and arrival_time_min < street["start_min"]:
-                wait_min = street["start_min"] - arrival_time_min
-                service_start_min = street["start_min"]
+            leg = self._transit_step(node, entry)
+            meters = leg.pop("_meters")
+            if from_depot:
+                depot_m += meters
             else:
-                service_start_min = arrival_time_min
-            total_wait_min += wait_min
+                deadhead += meters
+            arrive = clock + self._travel_min(meters)
+            begin = max(arrive, float(street["start_min"])) if respect_wait else arrive
+            waited += begin - arrive
+            late = round(max(0.0, begin - street["end_min"]), 1)
+            clock = begin + self._service_min(street)
+            service += street["service_dist_m"]
+            connector += street.get("service_connector_m", 0.0)
+            load += demand
+            total_load += demand
+            if late > 0:
+                violations.append({"street": street["street"], "window": street["time_window_str"], "minutes_late": late})
 
-            sla_violation_min = max(0.0, arrival_time_min - street["end_min"]) if not respect_wait else                 max(0.0, service_start_min - street["end_min"])
-
-            service_dist = street["service_dist_m"]
-            service_coords = self._get_path_coords(street["service_path"])
-            total_service_m += service_dist
-            full_coords.extend(service_coords)
-
-            service_duration_min = (service_dist / 1000.0) * SERVICE_TIME_PER_KM_MIN + 2.0
-            departure_time_min = service_start_min + service_duration_min
-            current_time_min = departure_time_min
-            total_load_kg += demand
-            load_since_depot_kg += demand
-
-            step_details.append({
-                "step": step_no,
-                "street": street["street"],
-                "time_window": street["time_window_str"],
-                "arrival_time": f"{int(arrival_time_min // 60) % 24:02d}:{int(arrival_time_min % 60):02d}",
-                "departure_time": f"{int(departure_time_min // 60) % 24:02d}:{int(departure_time_min % 60):02d}",
-                "transit_dist_m": round(transit_dist, 1),
-                "service_dist_m": round(service_dist, 1),
-                "cum_dist_km": round((total_deadhead_m + total_service_m + total_extra_depot_m) / 1000.0, 2),
-                "sla_violation_min": round(sla_violation_min, 1),
-                "lat": street["lat"],
-                "lon": street["lon"],
-                "is_control_target": street["is_control_target"],
-                "matched_by_name": street.get("matched_by_name"),
-                "direction_forced_undirected": street.get("direction_forced_undirected"),
-                "transit_coords": transit_coords,
-                "service_coords": service_coords
+            path = street["service_path"]
+            steps.append({
+                "step": visit_no, "visit": i, "street": street["street"], "time_window": street["time_window_str"],
+                "window_start_min": street["start_min"], "window_end_min": street["end_min"],
+                "arrival_time": self._clock(arrive), "departure_time": self._clock(clock),
+                "arrival_min": round(arrive, 2), "service_start_min": round(begin, 2), "departure_min": round(clock, 2),
+                "wait_min": round(begin - arrive, 1), **leg, "transit_from_depot": from_depot,
+                "service_dist_m": round(street["service_dist_m"], 1),
+                "service_connector_m": round(street.get("service_connector_m", 0.0), 1),
+                "cum_dist_km": round((deadhead + service + depot_m) / 1000.0, 2), "sla_violation_min": late,
+                "lat": street["lat"], "lon": street["lon"], "is_control_target": street["is_control_target"],
+                "matched_by_name": street.get("matched_by_name"), "match_tier": street.get("match_tier"),
+                "direction_forced_undirected": street.get("direction_forced_undirected"), "reversed": i in reverse,
+                "demand_kg": demand, "service_coords": self._get_path_coords(path[::-1] if i in reverse else path),
             })
-            curr_node = street["exit_node"]
+            node, from_depot = leave, False
 
-        total_distance_km = (total_deadhead_m + total_service_m + total_extra_depot_m) / 1000.0
-        fuel_liters = (total_distance_km / 100.0) * FUEL_CONSUMPTION_L_PER_100KM
-        on_time_steps = [s for s in step_details if "sla_violation_min" in s]
-        sla_on_time_pct = round(
-            100.0 * sum(1 for s in on_time_steps if s["sla_violation_min"] == 0) / max(1, len(on_time_steps)), 1
-        )
+        km = (deadhead + service + depot_m) / 1000.0
+        fuel = km / 100.0 * FUEL_CONSUMPTION_L_PER_100KM
         return {
             "name": name,
-            "total_distance_km": round(total_distance_km, 2),
-            "service_distance_km": round(total_service_m / 1000.0, 2),
-            "deadhead_distance_km": round(total_deadhead_m / 1000.0, 2),
-            "extra_depot_distance_km": round(total_extra_depot_m / 1000.0, 2),
-            "total_duration_hours": round((current_time_min - self.streets[0]["start_min"]) / 60.0, 2),
-            "total_wait_min": round(total_wait_min, 1),
-            "fuel_consumed_l": round(fuel_liters, 2),
-            "co2_emission_kg": round(fuel_liters * CO2_KG_PER_L_DIESEL, 2),
-            "fuel_cost_tl": round(fuel_liters * DIESEL_COST_TL_PER_L, 2),
-            "total_load_collected_kg": round(total_load_kg, 1),
+            "total_distance_km": round(km, 3),
+            "service_distance_km": round(service / 1000.0, 3),
+            "service_connector_km": round(connector / 1000.0, 3),
+            "deadhead_distance_km": round(deadhead / 1000.0, 3),
+            "extra_depot_distance_km": round(depot_m / 1000.0, 3),
+            "total_duration_hours": round((clock - start) / 60.0, 2),
+            "total_wait_min": round(waited, 1),
+            "fuel_consumed_l": round(fuel, 2),
+            "co2_emission_kg": round(fuel * CO2_KG_PER_L_DIESEL, 2),
+            "fuel_cost_tl": round(fuel * DIESEL_COST_TL_PER_L, 2),
+            "assumed_fields": ["fuel_consumed_l", "co2_emission_kg", "fuel_cost_tl", "total_load_collected_kg", "total_duration_hours",
+                               "sla_on_time_pct", "total_delay_minutes"],
+            "total_load_collected_kg": round(total_load, 1),
             "truck_capacity_kg": self.truck_capacity_kg,
             "capacity_is_assumed": self.capacity_is_assumed,
-            "depot_trips": depot_trips,
-            "capacity_warnings": capacity_warnings,
-            "sla_on_time_pct": sla_on_time_pct,
-            "total_delay_minutes": round(sum(s["sla_violation_min"] for s in step_details if "sla_violation_min" in s), 1),
-            "steps": step_details,
-            "path_coordinates": full_coords
+            "depot_is_assumed": self.depot_is_assumed,
+            "depot_trips": sum(1 for s in steps if s.get("type") == "DEPOT_TRIP"),
+            "capacity_warnings": warnings,
+            "unreachable_legs": sum(1 for s in steps if s["transit_unreachable"]),
+            "undirected_fallback_streets": sum(1 for s in steps if s["transit_forced_undirected"]),
+            "sla_on_time_pct": round(100.0 * (visit_no - len(violations)) / max(1, visit_no), 1),
+            "visits": visit_no,
+            "late_visits": len(violations),
+            "total_delay_minutes": round(sum(v["minutes_late"] for v in violations), 1),
+            "window_violations": violations,
+            "steps": steps,
         }
 
     def _run_baseline(self) -> Dict[str, Any]:
@@ -715,29 +781,9 @@ class NeighborhoodPipeline:
         else:
             dist_mat = np.zeros((N, N), dtype=int)
             for i in range(N):
-                u = self.streets[i]["exit_node"]
-                try:
-                    directed_lengths = nx.single_source_dijkstra_path_length(self.G, u, weight="length")
-                except Exception:
-                    directed_lengths = {}
-                try:
-                    undirected_lengths = nx.single_source_dijkstra_path_length(self.G_undirected, u, weight="length")
-                except Exception:
-                    undirected_lengths = {}
                 for j in range(N):
-                    if i == j:
-                        continue
-                    v = self.streets[j]["entry_node"]
-                    if v in directed_lengths:
-                        dist_mat[i][j] = int(round(directed_lengths[v]))
-                        self.match_stats["directed_path_used"] += 1
-                    elif v in undirected_lengths:
-                        dist_mat[i][j] = int(round(undirected_lengths[v]))
-                        self.match_stats["undirected_fallback_used"] += 1
-                    else:
-                        # Documented Big-M penalty for unreachable pairs between disconnected components
-                        dist_mat[i][j] = BIG_M_UNREACHABLE_METERS
-                        self.match_stats["unreachable_pairs"] += 1
+                    if i != j:
+                        dist_mat[i][j] = int(round(self._leg_m(self.streets[i]["exit_node"], self.streets[j]["entry_node"])))
 
             manager = pywrapcp.RoutingIndexManager(N, 1, [start_idx], [end_idx])
             routing = pywrapcp.RoutingModel(manager)
@@ -1319,13 +1365,12 @@ if __name__ == "__main__":
     parser.add_argument("--day", type=str, default="Pazartesi", help="Gün (varsayılan: Pazartesi)")
     parser.add_argument("--shift", type=str, default=None, help="Vardiya (Gece veya Gündüz)")
     parser.add_argument("--depot-node", type=int, default=None, help="Gerçek garaj/depo OSM düğüm ID'si (verilmezse kapasite aşımı sadece UYARI olarak raporlanır, rota çizilemez)")
-    parser.add_argument("--depot-query", type=str, default=None, help="Depo OSM düğümü bilinmiyorsa geocode edilecek adres/sorgu")
-    parser.add_argument("--truck-capacity-kg", type=float, default=TRUCK_CAPACITY_KG_DEFAULT, help="Gerçek kamyon kapasitesi (kg). Varsayılan 20000 kg VARSAYIMDIR.")
+    parser.add_argument("--truck-capacity-kg", type=float, default=None, help="Gerçek kamyon kapasitesi (kg). Varsayılan 20000 kg VARSAYIMDIR.")
     args = parser.parse_args()
 
     pipeline = NeighborhoodPipeline(
         mahalle_name=args.mahalle, day=args.day, shift=args.shift,
-        depot_node=args.depot_node, depot_query=args.depot_query,
+        depot_node=args.depot_node,
         truck_capacity_kg=args.truck_capacity_kg
     )
     report, audit = pipeline.run_full_cycle()
