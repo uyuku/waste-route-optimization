@@ -143,7 +143,7 @@ def run(only: Optional[List[str]] = None, workers: int = MAX_WORKERS, fresh: boo
         while queue or pending:
             while queue and len(pending) < workers + 1:
                 name = queue.pop(0)
-                p = NeighborhoodPipeline(name, depot_latlon=assumptions.DEPOT_LATLON, depot_is_assumed=assumptions.DEPOT_STATUS == assumptions.ASSUMED)
+                p = NeighborhoodPipeline(name, depot_latlon=assumptions.DEPOT_LATLON, depot_is_assumed=assumptions.is_assumed("depot"))
                 p._load_or_fetch_graph()
                 pending[pool.submit(solve_neighborhood, p, plan(name), stamp)] = name
             for future in wait(pending, return_when=FIRST_COMPLETED).done:

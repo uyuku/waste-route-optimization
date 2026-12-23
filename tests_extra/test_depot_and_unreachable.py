@@ -102,3 +102,20 @@ def test_single_visit_heavier_than_the_truck_is_reported(depot):
     heavy = [s["street"] for s in p.streets if s["demand_kg"] > 300]
     for r in (p._run_baseline(), p._run_fixed_endpoint_carp()):
         assert set(heavy) <= {w["before_street"] for w in r["capacity_warnings"]} and heavy
+
+
+def test_labels_follow_the_status_in_assumptions(monkeypatch):
+    """Belediye ölçülmüş değeri `MEASURED` olarak girince ASSUMED etiketi kalkar; elle verilen kapasite de varsayım değildir."""
+    from dataclasses import replace
+
+    from src import assumptions
+    from src.simulation.neighborhood_pipeline import NeighborhoodPipeline
+
+    assert NeighborhoodPipeline("SANCAK").capacity_is_assumed
+    assert not NeighborhoodPipeline("SANCAK", truck_capacity_kg=9000).capacity_is_assumed
+    assert assumptions.is_assumed("depot")
+    monkeypatch.setitem(assumptions.PARAMETERS, "truck_capacity_kg", replace(assumptions.PARAMETERS["truck_capacity_kg"], status="MEASURED"))
+    monkeypatch.setattr(assumptions, "DEPOT_STATUS", "MEASURED")
+    assert not NeighborhoodPipeline("SANCAK").capacity_is_assumed
+    assert not assumptions.is_assumed("depot", "truck_capacity_kg")
+    assert assumptions.is_assumed("depot", "avg_speed_kmh")

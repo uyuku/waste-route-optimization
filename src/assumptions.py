@@ -55,6 +55,11 @@ def value(key: str) -> float:
     return PARAMETERS[key].value
 
 
+def is_assumed(*keys: str) -> bool:
+    """Verilenlerden biri bile ölçülmemişse True. "depot" depo konumudur."""
+    return any((DEPOT_STATUS if k == "depot" else PARAMETERS[k].status) == ASSUMED for k in keys)
+
+
 def as_json() -> dict:
     return {
         "parameters": [asdict(p) for p in _ALL],

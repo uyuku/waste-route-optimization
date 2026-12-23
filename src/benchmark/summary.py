@@ -14,7 +14,7 @@ from collections import Counter, defaultdict
 from typing import Any, Dict, List
 
 from src import assumptions
-from src.assumptions import value
+from src.assumptions import is_assumed, value
 from src.benchmark.weekly import OUTPUT, REPORT, ROLLUP, SUMMARY, runs_of
 from src.schedule import DAYS
 
@@ -122,7 +122,7 @@ def neighborhood_row(report: Dict[str, Any]) -> Dict[str, Any]:
         "sla_on_time_pct_baseline": base["on_time_pct"], "sla_on_time_pct_optimized": opt["on_time_pct"],
         "total_wait_min": opt["wait_min"], "total_wait_min_baseline": base["wait_min"],
         "min_trucks_for_windows": trucks,
-        "depot_configured": False, "depot_is_assumed": True, "capacity_is_assumed": True, "capacity_warnings": warnings,
+        "depot_configured": not is_assumed("depot"), "depot_is_assumed": is_assumed("depot"), "capacity_is_assumed": is_assumed("truck_capacity_kg"), "capacity_warnings": warnings,
         "baseline": base, "optimized": opt, "savings": difference(base, opt),
         "audit_status": "WARNING" if issues else "PASS", "issues": issues,
     }

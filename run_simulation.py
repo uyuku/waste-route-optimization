@@ -9,12 +9,12 @@ import argparse
 import logging
 import sys
 
-from src.assumptions import DEPOT_LATLON
+from src.assumptions import DEPOT_LATLON, is_assumed
 from src.simulation.neighborhood_pipeline import NeighborhoodPipeline, print_summary
 
 
 def run(mahalle: str, day: str = "Pazartesi", shift: str | None = None, depot_node: int | None = None, truck_capacity_kg: float | None = None):
-    depot = {"depot_node": depot_node} if depot_node else {"depot_latlon": DEPOT_LATLON, "depot_is_assumed": True}
+    depot = {"depot_node": depot_node} if depot_node else {"depot_latlon": DEPOT_LATLON, "depot_is_assumed": is_assumed("depot")}
     p = NeighborhoodPipeline(mahalle, day=day, shift=shift, truck_capacity_kg=truck_capacity_kg, **depot)
     report, audit = p.run_full_cycle()
     print_summary(report, audit)

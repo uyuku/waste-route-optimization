@@ -225,7 +225,15 @@ ul.plain small,td small{color:var(--ink2);font-size:12px}
         const fmt = (v, d = 0) => (v === null || v === undefined ? '-' : v.toLocaleString('tr-TR', { minimumFractionDigits: d, maximumFractionDigits: d }));
         const signed = (v, d = 0) => (Math.abs(v) < 0.5 * 10 ** -d ? fmt(0, d) : (v > 0 ? '+' : '\u2212') + fmt(Math.abs(v), d));
         const hhmm = (m) => `${String(Math.floor(m / 60) % 24).padStart(2, '0')}:${String(Math.floor(m % 60)).padStart(2, '0')}`;
-        const flag = () => el('span', { class: 'flag', text: 'ASSUMED', title: 'Ölçülmemiş, varsayılan değere bağlı' });
+        // Sonucun dayandığı değerlerden biri bile ölçülmemişse ASSUMED etiketi çıkar; hepsi MEASURED olunca kalkar.
+        const TIME = ['avg_speed_kmh', 'service_min_per_km', 'service_min_per_visit', 'trucks_per_route'], WASTE = ['demand_kg_avenue', 'demand_kg_street'];
+        const FUEL = ['diesel_l_per_100km'], COST = [...FUEL, 'diesel_price_try'], CO2 = [...FUEL, 'diesel_co2_kg_per_l'], CAPACITY = ['truck_capacity_kg'];
+        const badge = () => el('span', { class: 'flag', text: 'ASSUMED', title: 'Ölçülmemiş, varsayılan değere bağlı' });
+        function flag(keys) {
+            const A = CANKAYA.city ? CANKAYA.city.summary.assumptions : CANKAYA.assumptions;
+            const open = keys.some((k) => (k === 'depot' ? A.depot : A.parameters.find((p) => p.key === k)).status === 'ASSUMED');
+            return open ? badge() : null;
+        }
         const SIDES = ['baseline', 'optimized'];
         const SIDE_NAME = { baseline: 'Saat sırası', optimized: 'Optimize sıra' };
         const COLOR = { service: '#12805c', transit: '#c4570f', depot: '#5b50b0', late: '#b3261e', ink: '#1b2a30' };
@@ -644,7 +652,7 @@ ul.plain small,td small{color:var(--ink2);font-size:12px}
             return el('table', {}, el('thead', {}, el('tr', {}, ['', 'Saat sırası', 'Optimize', 'Fark'].map((h) => el('th', { scope: 'col', text: h })))),
                 el('tbody', {}, rows.filter((r) => r).map(([name, key, d, opt = {}]) => {
                     const f = opt.map || ((v) => v), x = f(b[key]), y = f(o[key]), diff = y - x, worse = opt.up ? diff < 0 : diff > 0;
-                    return el('tr', { class: opt.cls || '' }, el('th', { scope: 'row' }, opt.key ? el('i', { class: `key ${opt.key}` }) : null, name, opt.assumed ? [' ', flag()] : null),
+                    return el('tr', { class: opt.cls || '' }, el('th', { scope: 'row' }, opt.key ? el('i', { class: `key ${opt.key}` }) : null, name, opt.assumed ? [' ', flag(opt.assumed)] : null),
                         [x, y].map((v) => el('td', { class: 'num', text: fmt(v, d) })),
                         el('td', { class: `num${worse && !opt.neutral && Math.abs(diff) >= 0.5 * 10 ** -d ? ' worse' : ''}`, text: signed(diff, d) }));
                 })));
@@ -684,16 +692,16 @@ ul.plain small,td small{color:var(--ink2);font-size:12px}
                     ['Toplam mesafe, km', 'total_distance_km', 1, { cls: 'main' }], ['Toplama', 'service_distance_km', 1, { cls: 'part', key: 'service', neutral: true }],
                     ['bunun dönüş yolu', 'service_connector_km', 1, { cls: 'part sub2', neutral: true }],
                     ['Boş seyir', 'deadhead_distance_km', 1, { cls: 'part', key: 'transit' }],
-                    b.depot_trips + o.depot_trips ? ['Boşaltma', 'extra_depot_distance_km', 1, { cls: 'part', key: 'depot', assumed: true }] : null,
-                    ['Zamanında, %', 'sla_on_time_pct', 1, { cls: 'main', up: true, assumed: true }], ['Toplam gecikme, dk', 'total_delay_minutes', 0, { assumed: true }],
-                    ['Bekleme, dk', 'total_wait_min', 0, { assumed: true, neutral: true }], ['Süre, saat', 'total_duration_hours', 1, { assumed: true }],
-                    ['Atık, kg', 'total_load_collected_kg', 0, { assumed: true, neutral: true }], ['Kapasite, kg', 'truck_capacity_kg', 0, { assumed: true, neutral: true }],
-                    ['Motorin, L', 'fuel_consumed_l', 1, { assumed: true }], ['Yakıt, TL', 'fuel_cost_tl', 0, { assumed: true }], ['CO\u2082, kg', 'co2_emission_kg', 0, { assumed: true }]]));
+                    b.depot_trips + o.depot_trips ? ['Boşaltma', 'extra_depot_distance_km', 1, { cls: 'part', key: 'depot', assumed: ['depot'] }] : null,
+                    ['Zamanında, %', 'sla_on_time_pct', 1, { cls: 'main', up: true, assumed: TIME }], ['Toplam gecikme, dk', 'total_delay_minutes', 0, { assumed: TIME }],
+                    ['Bekleme, dk', 'total_wait_min', 0, { assumed: TIME, neutral: true }], ['Süre, saat', 'total_duration_hours', 1, { assumed: TIME }],
+                    ['Atık, kg', 'total_load_collected_kg', 0, { assumed: WASTE, neutral: true }], ['Kapasite, kg', 'truck_capacity_kg', 0, { assumed: b.capacity_is_assumed ? CAPACITY : null, neutral: true }],
+                    ['Motorin, L', 'fuel_consumed_l', 1, { assumed: FUEL }], ['Yakıt, TL', 'fuel_cost_tl', 0, { assumed: COST }], ['CO\u2082, kg', 'co2_emission_kg', 0, { assumed: CO2 }]]));
                 if (o.kept_clock_order) body.append(el('p', { class: 'hint', text: 'Çözücü saat sırasından iyisini bulamadı; iki sıra aynıdır.' }));
-                if (run.minTrucks > 1) body.append(el('p', { class: 'hint' }, `Bu vardiyanın pencereleri varsayılan toplama hızında tek kamyonla tutmaz: en az ${run.minTrucks} kamyon gerekir. Hesap tek kamyonla yapıldı. `, flag()));
+                if (run.minTrucks > 1) body.append(el('p', { class: 'hint' }, `Bu vardiyanın pencereleri varsayılan toplama hızında tek kamyonla tutmaz: en az ${run.minTrucks} kamyon gerekir. Hesap tek kamyonla yapıldı. `, flag(TIME)));
                 if (run.issues.length) body.append(el('h3', { text: 'Denetim notları' }), el('ul', { class: 'plain' }, run.issues.map((t) => el('li', { text: t.replace(/(\d)\.(\d)/g, '$1,$2') }))));
             } else if (state.tab === 'late') {
-                body.append(el('h3', {}, 'Ziyaretler ne kadar geç başlıyor? ', flag()), lateness(sides),
+                body.append(el('h3', {}, 'Ziyaretler ne kadar geç başlıyor? ', flag(TIME)), lateness(sides),
                     el('p', { class: 'hint', text: 'Gecikme, zaman penceresi kapandıktan sonra geçen süredir. Varsayılan hız, toplama süresi ve tek kamyona bağlıdır.' }));
                 const worst = o.steps.filter((s) => !s.depot && s.late > 0).sort((x, y) => y.late - x.late).slice(0, 12);
                 if (worst.length) body.append(el('h3', { text: 'Optimize sırada en çok geciken ziyaretler' }), el('table', {}, el('tbody', {}, worst.map((s) => el('tr', {}, el('th', { scope: 'row' }, s.street, el('br'), el('small', { class: 'sub', text: `pencere ${s.w}` })), el('td', { class: 'num', text: hhmm(s.b) }), el('td', { class: 'num worse', text: `${fmt(s.late)} dk` }))))));
@@ -736,7 +744,7 @@ ul.plain small,td small{color:var(--ink2);font-size:12px}
         const TEAL = ['#dfeaec', '#b4d0d6', '#7fb0ba', '#448795', '#17505f'];
         const METRIC = {
             km: { name: 'Mesafe farkı, %', get: (n) => (n.baseline.total_km ? -n.savings.total_km_pct : null), breaks: [-20, -10, -3, 3], colors: ['#17505f', '#5f97a5', '#b4d0d6', '#e2e4e1', '#d98f5e'], text: ['\u2264 \u221220', '\u221220..\u221210', '\u221210..\u22123', '\u22123..+3', '> +3'], show: (v) => signed(v, 1) },
-            time: { name: 'Zamanında başlama, %', get: (n) => n.optimized.on_time_pct, breaks: [20, 40, 60, 80], colors: TEAL, text: ['0-20', '20-40', '40-60', '60-80', '80-100'], show: (v) => fmt(v, 1), assumed: true },
+            time: { name: 'Zamanında başlama, %', get: (n) => n.optimized.on_time_pct, breaks: [20, 40, 60, 80], colors: TEAL, text: ['0-20', '20-40', '40-60', '60-80', '80-100'], show: (v) => fmt(v, 1), assumed: TIME },
             cover: { name: 'Kapsama, %', get: (n) => n.coverage_pct, breaks: [50, 70, 85, 95], colors: TEAL, text: ['< 50', '50-70', '70-85', '85-95', '\u2265 95'], show: (v) => fmt(v, 1) },
         };
         const classOf = (m, v) => m.breaks.filter((b) => v > b).length;
@@ -782,9 +790,9 @@ ul.plain small,td small{color:var(--ink2);font-size:12px}
             $('panel').replaceChildren(el('header', {}, el('h2', { text: 'Bir haftanın bütün vardiyaları' }), el('p', { class: 'sub', text: `${s.neighborhood_count} mahalle, ${fmt(s.runs_per_week)} vardiya, ${fmt(w.baseline.visits)} ziyaret` })),
                 el('div', { class: 'scroll' }, compareTable(w.baseline, w.optimized, [
                     ['Toplam mesafe, km', 'total_km', 0, { cls: 'main' }], ['Toplama', 'service_km', 0, { cls: 'part', key: 'service', neutral: true }], ['bunun dönüş yolu', 'connector_km', 0, { cls: 'part sub2', neutral: true }], ['Boş seyir', 'deadhead_km', 0, { cls: 'part', key: 'transit' }],
-                    ['Boşaltma', 'depot_km', 0, { cls: 'part', key: 'depot', assumed: true }], ['Zamanında, %', 'on_time_pct', 1, { cls: 'main', up: true, assumed: true }],
-                    ['Toplam gecikme, saat', 'late_min', 0, { assumed: true, map: (v) => v / 60 }], ['Çalışma süresi, saat', 'duration_h', 0, { assumed: true }], ['Motorin, L', 'fuel_l', 0, { assumed: true }], ['Yakıt, bin TL', 'fuel_cost_try', 0, { assumed: true, map: (v) => v / 1000 }]]),
-                    el('p', { class: 'hint' }, `${fmt(one.runs)} vardiyanın ${fmt(one.runs_impossible_with_one_truck)} tanesinde bütün pencereleri tek kamyonla tutmak, varsayılan toplama hızında mümkün değil. Optimize sıradaki gecikmenin %${fmt(one.share_of_lateness_pct, 1)} kadarı bu vardiyalarda. Mesafe bu vardiyalarda %${fmt(split.one_truck_impossible.saved_pct, 1)}, tek kamyonun yetebileceği vardiyalarda %${fmt(split.one_truck_may_suffice.saved_pct, 1)} kısalır. `, flag()),
+                    ['Boşaltma', 'depot_km', 0, { cls: 'part', key: 'depot', assumed: ['depot'] }], ['Zamanında, %', 'on_time_pct', 1, { cls: 'main', up: true, assumed: TIME }],
+                    ['Toplam gecikme, saat', 'late_min', 0, { assumed: TIME, map: (v) => v / 60 }], ['Çalışma süresi, saat', 'duration_h', 0, { assumed: TIME }], ['Motorin, L', 'fuel_l', 0, { assumed: FUEL }], ['Yakıt, bin TL', 'fuel_cost_try', 0, { assumed: COST, map: (v) => v / 1000 }]]),
+                    el('p', { class: 'hint' }, `${fmt(one.runs)} vardiyanın ${fmt(one.runs_impossible_with_one_truck)} tanesinde bütün pencereleri tek kamyonla tutmak, varsayılan toplama hızında mümkün değil. Optimize sıradaki gecikmenin %${fmt(one.share_of_lateness_pct, 1)} kadarı bu vardiyalarda. Mesafe bu vardiyalarda %${fmt(split.one_truck_impossible.saved_pct, 1)}, tek kamyonun yetebileceği vardiyalarda %${fmt(split.one_truck_may_suffice.saved_pct, 1)} kısalır. `, flag(TIME)),
                     el('h3', { text: `Çizelgenin ${fmt(s.coverage.scheduled_rows)} satırından ${fmt(s.coverage.modeled_visits)} tanesi rotada` }), coverageBar(s.coverage.match_tier_counts, 'satır'),
                     el('p', { class: 'hint', text: 'Gerçek sürücü rotalarıyla karşılaştırma yapılmadı. Karşılaştırma, çizelgenin yazdığı saat sırasıyladır.' }),
                     el('p', { class: 'hint', text: `Aynı sokağın aynı vardiyadaki ikinci ve sonraki aralıkları ayrı geçiş sayıldı: ${fmt(s.repeat_windows.visits)} ziyaret, ${fmt(s.repeat_windows.service_km)} km toplama. Bunlar tek uzun iş ise toplama mesafesi yaklaşık bu kadar azalır.` }),
@@ -792,7 +800,7 @@ ul.plain small,td small{color:var(--ink2);font-size:12px}
         }
         function metricLegend() {
             const m = METRIC[state.metric];
-            return el('div', { class: 'legend' }, el('p', {}, m.name, m.assumed ? [' ', flag()] : null), el('div', { class: 'ramp' }, m.colors.map((c, i) => el('span', { style: `--c:${c}`, text: m.text[i] }))), m === METRIC.cover ? null : el('div', {}, el('i', { class: 'swatch', style: 'background:#fff;border:1px solid #5d6f76' }), 'Rota yok'));
+            return el('div', { class: 'legend' }, el('p', {}, m.name, m.assumed ? [' ', flag(m.assumed)] : null), el('div', { class: 'ramp' }, m.colors.map((c, i) => el('span', { style: `--c:${c}`, text: m.text[i] }))), m === METRIC.cover ? null : el('div', {}, el('i', { class: 'swatch', style: 'background:#fff;border:1px solid #5d6f76' }), 'Rota yok'));
         }
 
         // --- Tablo ve yöntem --------------------------------------------------------------------------
@@ -815,7 +823,7 @@ ul.plain small,td small{color:var(--ink2);font-size:12px}
                     : el('td', { class: `num${k === 'kmd' && get(n) > 0.05 ? ' worse' : ''}`, text: get(n) === null ? '-' : sg ? signed(get(n), d) : fmt(get(n), d) }))))));
             };
             fill();
-            $('table').replaceChildren(el('h2', { text: 'Mahalle sonuçları' }), el('p', { class: 'sub' }, 'Haftalık toplamlar. Zamanında başlama, gecikme ve kamyon sayısı varsayılan hız ve süreye bağlıdır. ', flag()),
+            $('table').replaceChildren(el('h2', { text: 'Mahalle sonuçları' }), el('p', { class: 'sub' }, 'Haftalık toplamlar. Zamanında başlama, gecikme ve kamyon sayısı varsayılan hız ve süreye bağlıdır. ', flag(TIME)),
                 el('div', { class: 'tools' }, el('input', { class: 'search', type: 'search', placeholder: 'Mahalle ara', 'aria-label': 'Mahalle ara', value: state.query, oninput: (e) => { state.query = e.target.value; fill(); } }), count),
                 el('div', { class: 'over' }, el('table', { class: 'wide' }, el('thead', {}, el('tr', {}, COLS.map(([k, name]) => el('th', { scope: 'col', 'aria-sort': k === key ? (dir > 0 ? 'ascending' : 'descending') : null },
                     el('button', { text: name, onclick: () => { state.sort = [k, k === key ? -dir : k === 'neighborhood' ? 1 : -1]; drawTable(); } }))))), body)));
@@ -832,7 +840,7 @@ ul.plain small,td small{color:var(--ink2);font-size:12px}
                 cost.replaceChildren(compareTable(b, o, [['Mesafe, bin km', 'km', 0, { cls: 'main', map: (v) => v / 1000 }], ['Motorin, bin L', 'l', 0, { map: (v) => v / 1000 }], ['Motorin bedeli, milyon TL', 'tl', 2, { map: (v) => v / 1e6 }], ['CO\u2082 (motorin), ton', 'co', 0],
                     ['Elektrikli olsa: enerji, MWh', 'kwh', 0, { map: (v) => v / 1000 }], ['Elektrikli olsa: enerji bedeli, milyon TL', 'etl', 2, { map: (v) => v / 1e6 }], ['Elektrikli olsa: CO\u2082 (şebeke), ton', 'eco', 0]]));
             };
-            const param = (p) => { const mark = el('span'); const show = () => mark.replaceChildren(p.key in edited ? el('span', { class: 'edited', text: 'elle girildi' }) : flag()); show();
+            const param = (p) => { const mark = el('span'); const show = () => mark.replaceChildren(p.key in edited ? el('span', { class: 'edited', text: 'elle girildi' }) : p.status === 'ASSUMED' ? badge() : ''); show();
                 return el('tr', {}, el('th', { scope: 'row' }, p.label_tr, ' ', mark, el('br'), el('small', { class: 'sub', text: p.source })), el('td', { class: 'num' }, EDITABLE.includes(p.key) && s
                     ? el('input', { type: 'number', step: 'any', min: '0', value: val(p.key), 'aria-label': p.label_tr, oninput: (e) => { const v = parseFloat(e.target.value); if (Number.isFinite(v) && v >= 0 && v !== p.value) edited[p.key] = v; else delete edited[p.key]; show(); recalc(); } }) : fmt(p.value, p.value % 1 ? 2 : 0)), el('td', { style: 'text-align:left', text: p.unit })); };
             recalc();
@@ -842,11 +850,11 @@ ul.plain small,td small{color:var(--ink2);font-size:12px}
                         el('p', { text: 'İki sıra da aynı yol ağında, aynı hızla ve aynı kurallarla dakika dakika yürütülür. Araç erken gelirse pencerenin açılmasını bekler, geç kalırsa gecikme yazılır.' }),
                         el('p', { text: 'Çözücü her gecikme dakikasını 6 km yola eşdeğer sayar. Bu yüzden bazı vardiyalarda daha az gecikme için daha uzun yol seçer.' }),
                         el('p', { text: 'Her ziyarette sokağın mahalle içindeki tamamı geçilir. Bölünmüş yolda karşı şeride geçmek için gidilen yol "dönüş yolu" satırındadır; bu yolda toplama yapılmaz ve mahalle sınırını aşabilir.' })),
-                    s ? el('section', {}, el('h3', {}, 'Yıllık yakıt ve enerji ', flag()), el('p', { text: '"Varsayılan değerler" tablosundaki yakıt, fiyat ve CO\u2082 değerleri değiştirilebilir; bu tablo yeniden hesaplanır. Araç fiyatı ve şarj altyapısı bilinmediği için geri ödeme süresi verilmez.' }), cost) : null,
+                    s ? el('section', {}, el('h3', {}, 'Yıllık yakıt ve enerji ', flag(EDITABLE)), el('p', { text: '"Varsayılan değerler" tablosundaki yakıt, fiyat ve CO\u2082 değerleri değiştirilebilir; bu tablo yeniden hesaplanır. Araç fiyatı ve şarj altyapısı bilinmediği için geri ödeme süresi verilmez.' }), cost) : null,
                     s ? el('section', {}, el('h3', { text: 'Belediyenin yanıtlaması gereken sorular' }), el('ul', { class: 'plain' }, s.open_questions.map((q) => el('li', {}, q.question, el('br'), el('small', { text: `Etkilediği: ${q.affects}` }))))) : null,
                     s ? el('section', {}, el('h3', { text: 'Yapılmayanlar' }), el('ul', { class: 'plain' }, s.not_done.map((t) => el('li', { text: t })))) : null),
                 el('div', {}, el('section', {}, el('h3', { text: 'Varsayılan değerler' }), el('p', { text: 'Hiçbiri belediyeden gelmedi. Hız, süre, kapasite ve atık miktarı rotayı değiştirir; onlar için çözümün yeniden çalıştırılması gerekir.' }), el('table', {}, el('tbody', {}, A.parameters.map(param)))),
-                    el('section', {}, el('h3', {}, 'Model varsayımları ', flag()), el('ul', { class: 'plain' }, A.modelling.map((t) => el('li', { text: t.label_tr })))))));
+                    el('section', {}, el('h3', {}, 'Model varsayımları ', badge()), el('ul', { class: 'plain' }, A.modelling.map((t) => el('li', { text: t.label_tr })))))));
         }
 
         // --- Gezinme -------------------------------------------------------------------------------------

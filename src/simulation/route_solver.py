@@ -28,6 +28,7 @@ from ortools.util import optional_boolean_pb2
 LATENESS_PENALTY_M_PER_MIN = 6000.0
 ROUNDS = 60
 SEED = 20261222
+NEVER_S = 10 ** 8  # yaklaşık üç yıl
 ACCEPT_WORSE = 0.01
 DEPOT_STOP = -1
 DM = 10       # mesafe birimi: desimetre
@@ -227,14 +228,16 @@ def solve(visits: Sequence[Visit], hint: Plan, depot: Optional[int], capacity_kg
 
 
 def search_parameters():
-    """Yerel arama ayarı. Hiçbir adım saate bakmaz.
+    """Yerel arama ayarı. Sonuç saate bağlı olmamalıdır.
 
-    OR-Tools'un `*_lns` hamleleri varsayılan olarak 0,1 saniyelik gizli bir süre sınırı taşır (`lns_time_limit`):
-    yüklü makinede farklı sonuç verebilirler. Bu yüzden kapalıdırlar.
+    `lns_time_limit` adına rağmen her aday rotanın tamamlanmasını sınırlar ve varsayılanı 0,1 saniyedir: yüklü
+    makinede takılan bir aday sessizce elenir, sonuç değişir. Bu yüzden hiç dolmayacak kadar uzun tutulur.
+    `*_lns` hamleleri 221 çalıştırmanın hiçbirinde sonucu iyileştirmedi; süre kazanmak için kapalıdır.
     """
     params = pywrapcp.DefaultRoutingSearchParameters()
     params.first_solution_strategy = routing_enums_pb2.FirstSolutionStrategy.PATH_CHEAPEST_ARC
     params.local_search_metaheuristic = routing_enums_pb2.LocalSearchMetaheuristic.GREEDY_DESCENT
+    params.lns_time_limit.FromSeconds(NEVER_S)
     for move in params.local_search_operators.DESCRIPTOR.fields:
         if move.name.endswith("_lns"):
             setattr(params.local_search_operators, move.name, optional_boolean_pb2.BOOL_FALSE)

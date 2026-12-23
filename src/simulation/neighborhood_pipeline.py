@@ -23,7 +23,7 @@ from shapely.geometry import Point
 
 from src.boundaries import EDGE_BUFFER_M, M_PER_DEG, load_boundaries
 from src.road_network import RoadGraphMissing, Router, haversine_m, load_city_network, split_names, subgraph_in_bbox
-from src.assumptions import value as assumed
+from src.assumptions import is_assumed, value as assumed
 from src.schedule import InvalidWindow, clock_to_min, load_schedule, parse_window, shift_of, window_text
 from src.service_walk import ServiceWalk, build_walk
 from src.simulation.audit import audit
@@ -99,7 +99,7 @@ class NeighborhoodPipeline:
         depot_node        Depo olarak kullanılacak OSM düğümü.
         depot_latlon      Depo koordinatı; yol ağı yüklenince en yakın düğüme bağlanır.
         depot_is_assumed  Depo konumu belediyece doğrulanmadıysa True; raporlara taşınır.
-        truck_capacity_kg Gerçek kapasite. Verilmezse varsayılan değer kullanılır ve ASSUMED olarak işaretlenir.
+        truck_capacity_kg Gerçek kapasite. Verilmezse assumptions.py değeri, oradaki durum etiketiyle kullanılır.
         """
         self.mahalle_name = mahalle_name.strip()
         self.day = day.strip()
@@ -109,7 +109,7 @@ class NeighborhoodPipeline:
         self.depot_node = depot_node
         self.depot_latlon = depot_latlon
         self.depot_is_assumed = depot_is_assumed
-        self.capacity_is_assumed = truck_capacity_kg is None
+        self.capacity_is_assumed = truck_capacity_kg is None and is_assumed("truck_capacity_kg")
         self.truck_capacity_kg = TRUCK_CAPACITY_KG_DEFAULT if truck_capacity_kg is None else truck_capacity_kg
 
         self.graph_path = f"data/processed/{self.slug}_road_graph.graphml"

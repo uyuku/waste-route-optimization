@@ -126,13 +126,14 @@ def test_depot_time_is_inside_the_plan():
 
 
 def test_the_search_never_looks_at_the_clock():
-    """OR-Tools'un gizli 0,1 sn'lik LNS sınırı, yüklü makinede farklı rota veriyordu (Üniversiteler, 1596.CADDE)."""
+    """OR-Tools'un her aday için gizli 0,1 sn'lik sınırı, yüklü makinede farklı rota veriyordu (Üniversiteler, Ahlatlıbel, Yaşamkent)."""
     from ortools.util.optional_boolean_pb2 import BOOL_FALSE
 
     from src.simulation.route_solver import search_parameters
 
     params = search_parameters()
     assert not params.HasField("time_limit") and params.secondary_ls_time_limit_ratio == 0
+    assert params.lns_time_limit.ToSeconds() >= 10 ** 6
     moves = params.local_search_operators
     timed = [f.name for f in moves.DESCRIPTOR.fields if f.name.endswith("_lns")]
     assert len(timed) >= 5 and all(getattr(moves, name) == BOOL_FALSE for name in timed)
