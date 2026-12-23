@@ -7,6 +7,26 @@
 
 Karşılaştırma sürücülerin gerçekte izlediği rotayla değildir. GPS verisi olmadığı için o karşılaştırma yapılmadı.
 
+<p align="center">
+  <a href="docs/screenshots/01_cankaya_route_overview.png"><img src="docs/screenshots/01_cankaya_route_overview.png" width="880" alt="Çankaya 124 mahalle haftalık atık toplama rota özeti ve mesafe farkı haritası."></a>
+</p>
+
+## Arayüz ekran görüntüleri
+
+<table>
+<tr>
+  <td width="50%"><a href="docs/screenshots/02_neighborhood_comparison.png"><img src="docs/screenshots/02_neighborhood_comparison.png" alt="Anıttepe mahallesi saat sırası ve optimize rota harita karşılaştırması."></a></td>
+  <td width="50%"><a href="docs/screenshots/03_mahalleler_table.png"><img src="docs/screenshots/03_mahalleler_table.png" alt="124 mahalle bazlı ziyaret, kapsama ve mesafe farkı tablosu."></a></td>
+</tr>
+<tr>
+  <td align="center">Mahalle bazlı rota &amp; animasyon görünümü (Anıttepe)</td>
+  <td align="center">124 mahalle özet tablosu ve kapsama oranları</td>
+</tr>
+<tr>
+  <td colspan="2" align="center"><a href="docs/screenshots/04_yontem_ve_varsayimlar.png"><img src="docs/screenshots/04_yontem_ve_varsayimlar.png" width="760" alt="Yöntem, kontrat kuralları ve ASSUMED varsayım parametreleri sayfası."></a><br>Yöntem, kısıtlar ve <code>ASSUMED</code> varsayımlar</td>
+</tr>
+</table>
+
 ## Sonuç: bir hafta, 1.083 vardiya
 
 | | Saat sırası | Optimize | Fark |
