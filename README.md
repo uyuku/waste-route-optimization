@@ -50,7 +50,9 @@ python3 scripts/recompute_totals.py              # yayımlanan toplamları ham a
 python3 review_package/09_verify_simulation.py   # her kontrolün hatayı yakalayabildiğini de gösterir
 ```
 
-İlk çalıştırma yol ağı önbelleğini kurar. Tam çalıştırma 5 işçiyle, dolu bir makinede yarım saat kadar sürer. Aynı girdi her zaman aynı sonucu verir: çözücüde süre sınırı yoktur.
+İlk çalıştırma yol ağı önbelleğini kurar. Tam çalıştırma `--workers 2` ile yaklaşık 18 dakika sürer ve toplam 1,1 GB bellek kullanır; her ek işçi yaklaşık 0,4 GB ister.
+
+Aynı girdi her zaman aynı sonucu verir. Çözücü sabit tohum ve sabit tur sayısıyla, işçi başına tek iş parçacığında çalışır; sonucu etkileyen bir süre sınırı yoktur. Saat sırası ve optimize sıra aynı çalıştırmada, aynı ayarlarla hesaplanır. Yayımlanan sonuçlar 3 işçiyle üretildi; 2 işçiyle ayrı bir klasörde yapılan ikinci tam çalıştırma bütün çıktı dosyalarını bayt bayt aynı verdi.
 
 ## Gerçek değerler geldiğinde
 

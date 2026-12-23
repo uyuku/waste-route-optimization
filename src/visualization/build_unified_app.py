@@ -329,6 +329,7 @@ ul.plain small,td small{color:var(--ink2);font-size:12px}
 .only-narrow{display:none}
 @media(max-width:1180px){.panel{width:350px}}
 @media(max-width:900px){
+ .legend{bottom:28px}
  html,body{height:auto}
  .bar{height:auto;flex-wrap:wrap;padding:10px 14px 0;gap:4px 16px}
  .bar h1{width:100%}
