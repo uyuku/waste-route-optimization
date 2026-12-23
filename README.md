@@ -14,7 +14,7 @@ Karşılaştırma sürücülerin gerçekte izlediği rotayla değildir. GPS veri
 | Toplam mesafe, km | 34.057 | 29.990 | −4.068 |
 | Toplama, km | 19.329 | 19.329 | 0 |
 | bunun dönüş yolu, km | 4.903 | 4.903 | 0 |
-| Boş seyir, km | 14.184 | 10.181 | −4.002 |
+| Boş seyir, km | 14.184 | 10.181 | −4.003 |
 | Boşaltma seferleri, km `ASSUMED` | 546 | 480 | −66 |
 | Zamanında başlayan ziyaret, % `ASSUMED` | 31,5 | 49,6 | +18,1 |
 | Toplam gecikme, saat `ASSUMED` | 46.390 | 20.443 | −25.946 |
